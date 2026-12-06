@@ -291,28 +291,44 @@ function desenharTopo(put) {
   put('atualizadoEm', textoAtualizacao());
 }
 
-// saudação com cara de gente: o dia, a hora e o que está acontecendo. A escolha muda por dia, não a cada tela
+// saudação com cara de gente: o dia, a hora e o que está acontecendo
+// muda a cada 3 horas e não repete no mesmo dia; dentro do bloco fica igual em toda tela
 function saudacao(h, nome, pag) {
   const n = nome ? `, ${nome}` : '';
   const hora = h.getHours(), dia = h.getDay(), md = `${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
   const ultimoDoMes = new Date(h.getFullYear(), h.getMonth() + 1, 0).getDate() === h.getDate();
   const ehPagamento = pag && pag.toDateString() === h.toDateString();
-  const sorteio = l => l[(h.getFullYear() * 400 + h.getMonth() * 31 + h.getDate()) % l.length];
   if (md === '12-25') return `Feliz Natal${n}!`;
   if (md === '12-24' && hora >= 17) return `Boa ceia${n}!`;
   if (md === '01-01') return `Feliz ano novo${n}!`;
   if (md === '12-31') return `Último dia do ano${n}!`;
-  if (ehPagamento) return `Dia de salário${n}!`;
-  if (hora < 5) return sorteio([`Ainda por aqui${n}?`, `Madrugada${n}?`, `Boa madrugada${n}`]);
-  if (h.getDate() === 1 && hora < 18) return `Mês novo${n}!`;
-  if (ultimoDoMes) return `Fechando o mês${n}`;
-  if (dia === 5) return sorteio([`Sextou${n}!`, `Sextou${n}!`, `Boa sexta${n}`]);
-  if (dia === 6) return sorteio([`Bom sábado${n}`, `Sábado${n}!`]);
-  if (dia === 0) return sorteio([`Bom domingo${n}`, `Domingou${n}`]);
-  if (dia === 1 && hora < 12) return sorteio([`Boa semana${n}`, `Segunda com tudo${n}`]);
-  if (hora < 12) return sorteio([`Bom dia${n}`, `Bom dia${n}`, `Bora${n}?`]);
-  if (hora < 18) return sorteio([`Boa tarde${n}`, `Boa tarde${n}`, `Oi${n}`]);
-  return sorteio([`Boa noite${n}`, `Boa noite${n}`, `Fim de dia${n}`]);
+
+  const periodo = hora < 5
+    ? [`Ainda por aqui${n}?`, `Madrugada${n}?`, `Boa madrugada${n}`, `Sem sono${n}?`]
+    : hora < 12
+      ? [`Bom dia${n}`, `Bom dia${n}! Café tomado?`, `Bora${n}?`, `Começando o dia${n}`, `Que o dia renda${n}`, `Oi${n}! Bom dia`]
+      : hora < 18
+        ? [`Boa tarde${n}`, `Oi${n}`, `E aí${n}?`, `Tarde produtiva${n}?`, `Metade do dia já foi${n}`, `Passando pra conferir${n}?`]
+        : [`Boa noite${n}`, `Fim de dia${n}`, `Como foi o dia${n}?`, `Hora de descansar${n}`, `Fechando o dia${n}`, `Noite tranquila${n}?`];
+  const doDia = hora < 5 ? [] : [
+    [`Bom domingo${n}`, `Domingou${n}`, `Domingo de boa${n}?`, hora >= 18 ? `Amanhã é segunda${n}` : `Dia de descanso${n}`],
+    [`Boa semana${n}`, `Segunda com tudo${n}`, `Semana nova${n}`],
+    [`Boa terça${n}`, `Terça${n}! Segue o jogo`],
+    [`Meio da semana${n}`, `Quarta já${n}`],
+    [`Boa quinta${n}`, `Quinta${n}! Quase lá`],
+    [`Sextou${n}!`, `Boa sexta${n}`, `Sexta${n}! Finalmente`],
+    [`Bom sábado${n}`, `Sábado${n}!`, `Sabadou${n}`],
+  ][dia];
+  const momento = [];
+  if (ehPagamento) momento.push(`Dia de salário${n}!`, `Caiu o salário${n}?`);
+  if (h.getDate() === 1) momento.push(`Mês novo${n}!`, `Começo de mês${n}`);
+  if (ultimoDoMes) momento.push(`Fechando o mês${n}`, `Último dia do mês${n}`);
+
+  // intercala os grupos pra não aparecer o mesmo tipo em sequência
+  const grupos = [momento, doDia, periodo].filter(g => g.length), lista = [];
+  for (let i = 0; lista.length < grupos.reduce((t, g) => t + g.length, 0); i++) for (const g of grupos) if (g[i]) lista.push(g[i]);
+  const semente = h.getFullYear() * 400 + h.getMonth() * 31 + h.getDate(), bloco = Math.floor(hora / 3);
+  return lista[(semente + bloco) % lista.length];
 }
 function nomeOi() {
   const P = ctx.P();

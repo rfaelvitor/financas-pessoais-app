@@ -19,7 +19,12 @@ html[data-estilo="sobrio"] .destaque.negativo,
 html[data-estilo="sobrio"] .heroi-invest,
 html[data-estilo="sobrio"] .heroi-itens li.pat { background: var(--n-sup) !important; border-color: var(--n-borda) !important; }
 html[data-estilo="sobrio"] .cartao { border-radius: 12px; border-color: var(--n-borda); box-shadow: none; }
-html[data-estilo="sobrio"] .obj-barra i, html[data-estilo="sobrio"] .heroi-obj i { background: var(--n-texto2) !important; }
+/* barras de progresso: trilho visível e preenchimento claro; no objetivo do casal, cada pessoa com a cor da legenda */
+html[data-estilo="sobrio"] .obj-barra { background: rgba(255, 255, 255, .1); }
+html[data-estilo="sobrio"] .obj-barra i { background: var(--n-accent) !important; }
+html[data-estilo="sobrio"] .obj-barra i.par, html[data-estilo="sobrio"] .obj-partes li i.par { background: #7fb6ff !important; }
+html[data-estilo="sobrio"] .obj.feito .obj-barra i:not(.par) { background: var(--n-pos) !important; }
+html[data-estilo="sobrio"] .heroi-obj i { height: 4px; background: linear-gradient(90deg, var(--n-accent) var(--p), rgba(255, 255, 255, .14) var(--p)) !important; }
 html[data-estilo="sobrio"] .barra { background: var(--n-bg) !important; backdrop-filter: none !important; }
 
 /* tipografia: peso médio, sem caixa alta espaçada, números alinhados */

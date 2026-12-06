@@ -67,6 +67,8 @@ let filtros = C.filtrosVazios();
 filtros.meta = Number(guardado.meta) || 0;
 // estados dos indicadores (bookmarks) do Power BI
 const ui = Object.assign({ tela: 'painel', modo: 'novo', distrib: 'grafico', combo: 'colunas', aportes: false, olho: true, olhoInicio: false, cofre: 'economia', distribNovo: 'cats', fluxo: 'mensal', aportesVis: 'mensal' }, guardado.ui || {});
+// quem nunca escolheu animação de abertura fica no "Sortear todas"
+if (!ui.abertura && !(Array.isArray(ui.aberturas) && ui.aberturas.length)) ui.abertura = 'sortear';
 if (ui.tela === 'chat') ui.tela = 'painel';
 // quem pediu pra abrir com os valores escondidos começa com o olho fechado
 if (ui.olhoInicio) ui.olho = false;
@@ -304,7 +306,7 @@ function montarAjustes() {
   mostrarAbaAjustes();
   montarCores();
   const ini = $('#aj-tela-inicial');
-  ini.value = ui.telaInicial || 'ultima';
+  ini.value = ui.telaInicial || 'painel';
   ini.onchange = () => { ui.telaInicial = ini.value; guardar(); avisar(ini.value === 'ultima' ? 'O app abre na última tela usada' : `O app vai abrir em ${ini.options[ini.selectedIndex].text}`); };
   const comp = $('#aj-compacto');
   comp.checked = !!ui.compacto;
@@ -516,7 +518,9 @@ async function iniciar() {
   const inicial = location.hash.slice(1);
   if (TELAS.includes(inicial)) ui.tela = inicial;
   else {
-    if (ui.telaInicial && ui.telaInicial !== 'ultima' && TELAS.includes(ui.telaInicial)) ui.tela = ui.telaInicial;
+    // sem escolha, abre no painel
+    const ini = ui.telaInicial || 'painel';
+    if (ini !== 'ultima' && TELAS.includes(ini)) ui.tela = ini;
     history.replaceState(null, '', `#${ui.tela}`);
   }
   ajustarEscala();
@@ -568,8 +572,8 @@ function abrirAberturas() {
   const cenas = window.CENAS_ABERTURA || {};
   // marcadas: as que se revezam quando o sorteio está desligado (pelo menos uma)
   const marcadas = () => {
-    const m = (Array.isArray(ui.aberturas) && ui.aberturas.length ? ui.aberturas : [ui.abertura && ui.abertura !== 'sortear' ? ui.abertura : 'porquinho']).filter(k => cenas[k]);
-    return m.length ? m : ['porquinho'];
+    const m = (Array.isArray(ui.aberturas) && ui.aberturas.length ? ui.aberturas : [ui.abertura && ui.abertura !== 'sortear' ? ui.abertura : window.ABERTURA_PADRAO]).filter(k => cenas[k]);
+    return m.length ? m : [window.ABERTURA_PADRAO];
   };
   const cartao = (k, c, ligada) => `<div class="ab-op${ligada ? ' ativo' : ''}" role="checkbox" aria-checked="${ligada}" tabindex="0" data-abertura="${k}">
       ${k === 'sortear' ? `<span class="sortear-ic">${icone('repeat', 34)}</span>` : window.svgAbertura(k)}

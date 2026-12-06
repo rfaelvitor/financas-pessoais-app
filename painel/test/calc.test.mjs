@@ -78,15 +78,32 @@ test('barra clicada filtra despesas e top 5, mas só destaca a própria distribu
   assert.equal(r.distribuicao.length, 2);
 });
 
-test('mês clicado na evolução filtra os cards de despesa mas não a receita', () => {
+test('mês clicado vale pra todos os cards do período, receita inclusive', () => {
   const tudo = { ...C.filtrosVazios(), xmes: { ym: '2026-02', origem: 'evo' } };
-  const r = C.pagina1(P, tudo);
+  const fev = { ...C.filtrosVazios(), meses: new Set(['2026-02']) };
+  const r = C.pagina1(P, tudo), rf = C.pagina1(P, fev);
   assert.equal(r.despesas, 100);
-  assert.equal(r.receita, 2000);                    // evolução -> Receitas: sem interação
-  assert.equal(r.economia, -100);
+  assert.equal(r.receita, rf.receita);
+  assert.equal(r.economia, rf.economia);
   // a evolução ignora a linha do tempo, o combo segue o clique da evolução
   assert.equal(C.seriesMensais(P, jan, C.REGRAS.evolucao).length, 2);
   assert.deepEqual(C.seriesMensais(P, tudo, C.REGRAS.combo).map(s => s.mes), [2]);
+});
+
+test('filtro de categoria mexe só nos gastos: receita, economia, limite e investimentos ficam', () => {
+  const sem = C.pagina1(P, C.filtrosVazios());
+  const cat = sem.distribuicao[0].categoria;
+  const com = C.pagina1(P, { ...C.filtrosVazios(), cats: new Set([cat]) });
+  assert.equal(com.despesas, sem.distribuicao[0].valor);
+  assert.equal(com.receita, sem.receita);
+  assert.equal(com.economia, sem.economia);
+  assert.equal(com.gaugeDespesas, sem.gaugeDespesas);
+  assert.equal(com.pctDespesa, com.despesas / com.receita);
+  assert.deepEqual(C.aportesMes(P, { ...C.filtrosVazios(), cats: new Set([cat]) }), C.aportesMes(P));
+  // a barra clicada também é filtro de gasto
+  const barra = C.pagina1(P, { ...C.filtrosVazios(), xcat: cat });
+  assert.equal(barra.despesas, com.despesas);
+  assert.equal(barra.receita, sem.receita);
 });
 
 test('cashback segue os filtros', () => {

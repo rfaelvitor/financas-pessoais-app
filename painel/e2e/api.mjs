@@ -7,7 +7,7 @@ const A = `teste-a-${sufixo}@exemplo.dev`, B = `teste-b-${sufixo}@exemplo.dev`;
 let falhas = 0, passos = 0;
 const ok = (cond, msg, extra = '') => { passos++; if (!cond) { falhas++; console.log(`  ✗ ${msg} ${extra}`); } };
 async function api(quem, metodo, caminho, corpo, cab = {}) {
-  const r = await fetch(BASE + caminho, { method: metodo, headers: { 'x-dev-email': quem, 'content-type': 'application/json', ...cab }, body: corpo == null ? undefined : JSON.stringify(corpo) });
+  const r = await fetch(BASE + caminho, { method: metodo, headers: { ...(quem ? { 'x-dev-email': quem } : {}), 'content-type': 'application/json', ...cab }, body: corpo == null ? undefined : JSON.stringify(corpo) });
   let j = null; const t = await r.text(); try { j = JSON.parse(t); } catch { j = t; }
   return { s: r.status, j, h: r.headers };
 }
@@ -145,6 +145,28 @@ for (const c of ['/api/rateios', '/api/extrato', '/api/avisos', '/api/push/chave
 ok((await api(A, 'POST', '/api/avisos/lidos', {})).s === 200, 'marcar avisos lidos');
 r = await api(A, 'POST', '/api/suporte', { tipo: 'bug', titulo: 'teste', texto: 'isso é um chamado de teste automático' });
 ok(r.s === 200 || r.s === 201, 'abrir chamado de suporte', `${r.s} ${JSON.stringify(r.j).slice(0, 120)}`);
+const chA = r.j.id;
+r = await api(A, 'GET', '/api/habitos');
+ok(r.s === 200 && r.j.aprendido && 'correcoes' in r.j.aprendido, 'hábitos trazem o que o app aprendeu', JSON.stringify(r.j.aprendido || {}).slice(0, 100));
+// o fluxo do suporte dos dois lados (a conta do DEV_EMAIL é a do admin no ambiente local)
+r = await api(null, 'GET', '/api/admin/chamados');
+if (r.s === 200) {
+  ok(r.j.chamados.find(c => c.id === chA)?.sua_vez === true, 'chamado novo é a vez do admin');
+  ok((await api(null, 'POST', `/api/admin/chamados/${chA}/msg`, { texto: 'corrigi, confere?', status: 'resolvido' })).s === 200, 'admin responde e marca resolvido');
+  r = await api(A, 'GET', '/api/suporte');
+  let ch = r.j.chamados.find(c => c.id === chA);
+  ok(ch?.status === 'resolvido' && ch?.resposta?.includes('corrigi'), 'pessoa vê a resposta na lista', JSON.stringify(ch || {}).slice(0, 160));
+  ok((await api(A, 'POST', `/api/suporte/${chA}/resolveu`, { sim: false, texto: 'ainda aparece' })).s === 200, 'ainda não resolveu');
+  ch = (await api(A, 'GET', `/api/suporte/${chA}`)).j;
+  ok(ch.status === 'aberto' && ch.msgs.some(m => m.texto === 'ainda aparece'), 'volta pra fila com a mensagem', JSON.stringify(ch.msgs || []).slice(-160));
+  ok((await api(null, 'GET', '/api/admin/chamados')).j.chamados.find(c => c.id === chA)?.sua_vez === true, 'volta a ser a vez do admin');
+  await api(null, 'POST', `/api/admin/chamados/${chA}/status`, { status: 'resolvido' });
+  ok((await api(A, 'POST', `/api/suporte/${chA}/resolveu`, { sim: true })).s === 200, 'confirma que resolveu');
+  ok((await api(A, 'GET', `/api/suporte/${chA}`)).j.status === 'fechado', 'confirmado vira encerrado');
+  ok((await api(A, 'POST', `/api/suporte/${chA}/resolveu`, { sim: true })).s === 409, 'não confirma duas vezes');
+  ok((await api(A, 'POST', `/api/suporte/${chA}/reabrir`, {})).s === 200 && (await api(A, 'GET', `/api/suporte/${chA}`)).j.status === 'aberto', 'reabrir chamado encerrado');
+  ok((await api(B, 'POST', `/api/suporte/${chA}/reabrir`, {})).s === 404, 'outra conta não mexe no chamado');
+} else console.log('  (sem admin no ambiente local: fluxo do admin pulado)');
 r = await api(A, 'GET', '/api/admin/usuarios');
 ok(r.s === 403, 'admin fechado pra quem não é admin', String(r.s));
 r = await api(A, 'POST', '/api/sincronizar', {});
@@ -167,14 +189,53 @@ ok((await api(A, 'PUT', '/api/fixas', { acao: 'criar', nome: 'x', valor: 1 }, { 
 ok((await api(B, 'PUT', '/api/casal/privacidade', { mostrar: true })).s === 200, 'outra pessoa mostra os lançamentos');
 r = await api(A, 'GET', '/api/lancamentos?base=app', null, { 'x-conta': donoB });
 ok(JSON.stringify(r.j).includes('segredo'), 'com permissão, aparecem');
+// com os lançamentos à mostra, o marcado como privado continua borrado pra outra pessoa
+r = await api(B, 'POST', '/api/lancamentos', { data: hoje, valor: 120, tipo: 'SAÍDA', categoria: 'Lazer', forma: 'Pix', descricao: 'presente surpresa', privado: true });
+ok(r.j.lancamento?.privado === 1, 'marcar lançamento como privado');
+r = await api(A, 'GET', '/api/lancamentos?base=app', null, { 'x-conta': donoB });
+ok(JSON.stringify(r.j).includes('segredo') && !JSON.stringify(r.j).includes('presente surpresa'), 'privado fica borrado mesmo à mostra');
+r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
+ok(!JSON.stringify(r.j.anos || {}).includes('presente surpresa') && !('privados' in r.j), 'privado borrado no painel da outra pessoa');
+r = await api(B, 'GET', '/api/lancamentos?base=app');
+ok(JSON.stringify(r.j).includes('presente surpresa'), 'quem lançou vê o privado normalmente');
+const lp = r.j.lancamentos?.find(l => l.descricao === 'presente surpresa')?.id;
+ok((await api(A, 'PUT', `/api/lancamentos/${lp}`, { privado: false }, { 'x-conta': donoB })).s === 403, 'a outra pessoa não tira o privado');
 r = await api(A, 'POST', '/api/notas', { texto: 'nota do casal', casal: true });
 r = await api(B, 'GET', '/api/notas');
 ok(r.j.notas?.some(n => n.texto === 'nota do casal'), 'nota do casal aparece pra outra pessoa', JSON.stringify(r.j).slice(0, 150));
+const nc = r.j.notas?.find(n => n.texto === 'nota do casal');
+ok(nc?.rotulo === 'casal', 'anotação nova vai pro casal', nc?.rotulo);
+r = await api(B, 'PUT', `/api/notas/${nc?.id}`, { rotulo: donoB });
+ok(r.s === 200 && r.j.nota?.rotulo === donoB, 'outra pessoa muda o rótulo', JSON.stringify(r.j).slice(0, 120));
+r = await api(A, 'POST', '/api/notas', { texto: 'só da outra', rotulo: donoB });
+ok(r.j.nota?.rotulo === donoB, 'criar já com o rótulo da outra pessoa');
+r = await api(A, 'POST', '/api/simulacoes', { nome: 'cenário do casal', params: { modo: 'alvo', ini: 1, aporte: 1 } });
+const sc = r.j.id;
+r = await api(B, 'GET', '/api/dados');
+ok(r.j.simulacoes?.some(x => x.id === sc && x.dono === donoA), 'cenário aparece pra outra pessoa, com quem criou', JSON.stringify(r.j.simulacoes || []).slice(0, 150));
+await api(B, 'DELETE', `/api/simulacoes/${sc}`);
+ok(!(await api(A, 'GET', '/api/dados')).j.simulacoes?.some(x => x.id === sc), 'a outra pessoa do casal também apaga o cenário');
 r = await api(A, 'GET', '/api/dados', null, { 'x-conta': `u${'0'.repeat(10)}` });
 ok(r.s === 403 || r.s === 404 || r.j.dono === donoA, 'conta de estranho bloqueada', `${r.s} ${r.j?.dono}`);
 ok((await api(A, 'DELETE', '/api/casal')).s === 200, 'desfazer casal');
 r = await api(A, 'GET', '/api/lancamentos?base=app', null, { 'x-conta': donoB });
 ok(r.s === 403 || !JSON.stringify(r.j).includes('segredo'), 'sem casal, sem acesso', `${r.s}`);
+
+secao('categorias e formas em dia');
+const C = `teste-c-${sufixo}@exemplo.dev`;
+await api(C, 'GET', '/api/perfil');
+await api(C, 'POST', '/api/lancamentos', { data: hoje, valor: 300, tipo: 'ENTRADA', categoria: 'Bônus', forma: 'Pix', descricao: 'bônus', cashback: 0 });
+await api(C, 'POST', '/api/lancamentos', { data: hoje, valor: 1000, tipo: 'ENTRADA', categoria: 'Salário', forma: '-', descricao: 'salário', cashback: 0 });
+for (const v of [100, 50, 20]) await api(C, 'POST', '/api/lancamentos', { data: hoje, valor: v, tipo: 'SAÍDA', categoria: 'Pets', forma: 'Cartão Teste', descricao: 'ração', cashback: v * 0.02 });
+r = await api(C, 'GET', '/api/dados');
+const cf = r.j.config || {};
+ok(cf.lista_entradas?.includes('Bônus') && !cf.lista_entradas.includes('Freela') && !cf.lista_entradas.includes('Salário'), 'entradas vêm do uso, sem as de exemplo', JSON.stringify(cf.lista_entradas));
+ok(cf.lista_despesas?.includes('Pets') && cf.lista_despesas.includes('Moradia'), 'categoria nova usada entra na lista', JSON.stringify(cf.lista_despesas));
+ok(cf.lista_formas?.includes('Cartão Teste') && !cf.lista_formas.includes('-'), 'forma usada entra e o "-" não', JSON.stringify(cf.lista_formas));
+ok(cf.cashback_formas?.['Cartão Teste'] === 2, 'cashback descoberto pelas compras', JSON.stringify(cf.cashback_formas));
+ok((await api(C, 'PUT', '/api/listas', { despesas: cf.lista_despesas, entradas: cf.lista_entradas, formas: cf.lista_formas, cashback: { ...cf.cashback_formas, 'Cartão Teste': 3 } })).s === 200, 'salvar listas');
+ok((await api(C, 'GET', '/api/dados')).j.config.cashback_formas['Cartão Teste'] === 3, 'o que a pessoa salva vale mais que o descoberto');
+ok((await api(C, 'DELETE', '/api/conta', { confirmar: C })).s === 200, 'excluir conta C');
 
 secao('excluir conta');
 ok((await api(A, 'DELETE', '/api/conta', { confirmar: 'errado' })).s === 400, 'excluir pede o e-mail certo');

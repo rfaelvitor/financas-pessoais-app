@@ -256,7 +256,7 @@ export function montarCasal(avisar, recarregar) {
   if (i.parceiro) {
     el.innerHTML = `<p class="casal-ok">${avatar('casal')}<span>Vinculada com <b>${esc(i.parceiro.nome)}</b> <small>${esc(i.parceiro.email)}</small></span></p>
       <p class="dica">Vocês dois veem as contas um do outro e podem compartilhar objetivos. Use o botão com as iniciais no topo pra trocar de conta ou ver os dois somados.</p>
-      <div class="linha-aj"><span>Mostrar meus lançamentos pra ${esc(i.parceiro.nome)}<small>${i.eu?.mostra ? `${esc(i.parceiro.nome)} vê descrição e valor de cada lançamento seu e pode corrigir.` : `Desligado: ${esc(i.parceiro.nome)} vê totais, saldos e gráficos, mas cada lançamento seu aparece borrado.`}</small></span>
+      <div class="linha-aj"><span>Mostrar meus lançamentos pra ${esc(i.parceiro.nome)}<small>${i.eu?.mostra ? `${esc(i.parceiro.nome)} vê descrição e valor de cada lançamento seu e pode corrigir. Pra esconder um só (um presente, por exemplo), abra o lançamento e ligue "Esconder de ${esc(i.parceiro.nome)}".` : `Desligado: ${esc(i.parceiro.nome)} vê totais, saldos e gráficos, mas cada lançamento seu aparece borrado.`}</small></span>
         <label class="chave"><input type="checkbox" id="casal-mostrar" ${i.eu?.mostra ? 'checked' : ''}><i></i></label></div>
       <p class="dica">${i.parceiro.mostra ? `${esc(i.parceiro.nome)} deixou os lançamentos à mostra pra você.` : `Os lançamentos de ${esc(i.parceiro.nome)} aparecem borrados pra você: é escolha de ${esc(i.parceiro.nome)}.`}</p>
       <button type="button" class="botao claro peq perigo-claro" id="casal-desfazer">Desfazer o vínculo</button>`;

@@ -91,11 +91,13 @@ const linha = (x, ym) => {
   const st = x.status === 'pago' ? `<span class="fx-st pago">${icone('check', 14)}pago ${x.quando ? dataBr(x.quando) : ''}</span>`
     : x.status === 'lancado' ? `<span class="fx-st lancado">lançado · ainda sem cobrança no banco</span>`
       : x.status === 'pulada' ? '<span class="fx-st pulada">não vai ter neste mês</span>'
-        : `<span class="fx-st ${x.atrasado ? 'atrasado' : 'falta'}">${x.atrasado ? 'era pra ' : 'falta · '}dia ${Number(x.previsto.slice(8, 10))}</span>`;
+        : x.variavel ? `<span class="fx-st falta">varia · média ${h.m(x.media)}/mês${x.gasto ? ` · já foi ${h.m(x.gasto)}` : ''}</span>`
+          : `<span class="fx-st ${x.atrasado ? 'atrasado' : 'falta'}">${x.atrasado ? 'era pra ' : 'falta · '}dia ${Number(x.previsto.slice(8, 10))}</span>`;
   const b = (fx, rot, extra = '') => `<button type="button" class="link${fx === 'parar' ? ' perigo' : ''}" data-fx="${fx}" data-nome="${esc(x.nome)}" data-mes="${ym}" data-valor="${x.valor}"${extra}>${rot}</button>`;
+  const vari = b('variavel', x.variavel ? 'Valor fixo (última cobrança)' : 'Valor varia: usar a média', ` data-ligar="${x.variavel ? '0' : '1'}"`);
   const acoes = !minha(x) ? '' : x.status === 'pulada' ? b('despular', 'Voltar a prever neste mês')
-    : x.status === 'pago' ? b('valor', 'Mudar valor ou dia')
-      : b('pular', 'Não vai ter neste mês') + b('valor', 'Mudar valor ou dia') + b('parar', 'Parar de prever');
+    : x.status === 'pago' ? (x.variavel ? '' : b('valor', 'Mudar valor ou dia')) + vari
+      : b('pular', 'Não vai ter neste mês') + (x.variavel ? '' : b('valor', 'Mudar valor ou dia')) + vari + b('parar', 'Parar de prever');
   return `<li class="${fora ? 'censurado' : ''}${x.status === 'pulada' ? ' pulada' : ''}"><div class="fx-linha"><span class="fx-nome"><b>${fora ? borrao(x.nome) : esc(x.nome)}${x.quem ? ` <span class="etq quem">${esc(x.quem)}</span>` : ''}</b>${st}</span>
     <b class="fx-val">${fora ? valorBorrado() : m(x.valor)}</b>${acoes ? `<button type="button" class="ic-btn peq" data-fx-mais aria-label="Opções">${icone('dots', 16)}</button>` : ''}</div>
     ${acoes ? `<div class="fx-acoes" hidden>${acoes}</div>` : ''}</li>`;
@@ -141,7 +143,7 @@ export async function abrirFixas(mesInicial = '') {
       ${sugHtml()}
       ${pr.length ? `<details class="fx-paradas"><summary>Paradas (${pr.length})</summary><ul class="fx-lista">${pr.map(x => `<li><div class="fx-linha"><span class="fx-nome"><b>${h.esc(x.nome)}</b><span class="fx-st">fora da previsão</span></span><button type="button" class="link" data-fx="voltar" data-nome="${h.esc(x.nome)}">Voltar a prever</button></div></li>`).join('')}</ul></details>` : ''}
       <button type="button" class="botao claro peq fx-nova" data-fx-nova>${icone('plus', 15)} Nova conta fixa</button>
-      <p class="dica">Pago é a cobrança que o banco mostrou (ou o lançamento, quando a conta não passa pelo banco). O dia previsto é o da última cobrança. Toque em ⋯ pra pular um mês, mudar o valor ou parar de prever.</p>`;
+      <p class="dica">Pago é a cobrança que o banco mostrou (ou o lançamento, quando a conta não passa pelo banco). O dia previsto é o da última cobrança. Conta que muda todo mês (gasolina, luz) pode usar a média dos últimos 3 meses. Toque em ⋯ pra pular um mês, mudar o valor, usar a média ou parar de prever.</p>`;
   };
   const sugHtml = () => {
     if (ym !== ymDe(hoje)) return '';
@@ -164,6 +166,8 @@ export async function abrirFixas(mesInicial = '') {
       } else if (tipo === 'parar') {
         if (!(await confirmar({ titulo: `Parar de prever ${nome}?`, corpo: '<p>Ela sai da previsão de todos os meses. Dá pra voltar em "Paradas", nesta janela.</p>', ok: 'Parar' }))) return;
         await mudarFixa({ acao: 'parar', nome });
+      } else if (tipo === 'variavel') {
+        await mudarFixa({ acao: 'variavel', nome, ligar: b.dataset.ligar === '1' });
       } else await mudarFixa({ acao: tipo, nome, mes: b.dataset.mes || ym });
       h.avisar?.('Contas fixas atualizadas');
     } catch (e) { h.avisar?.(`Não mudou: ${e.message}`); }

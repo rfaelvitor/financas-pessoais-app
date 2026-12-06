@@ -13,45 +13,9 @@
 .ab .estrela { transform-box: fill-box; transform-origin: center; }
 
 /* porquinho */
-.ab-porco .sombra { fill: #000; opacity: .28; transform-box: fill-box; transform-origin: center; animation: pg-sombra 1.8s ease-in-out infinite; }
-.ab-porco .porco { transform-origin: 100px 142px; animation: pg-pula 1.8s ease-in-out infinite; }
-.ab-porco .perna { fill: #e18f98; } .ab-porco .rabo { stroke: #e18f98; stroke-width: 4; stroke-linecap: round; transform-origin: 52px 96px; animation: pg-rabo .6s ease-in-out infinite alternate; }
-.ab-porco .olho { transform-box: fill-box; transform-origin: center; animation: pg-pisca 3.6s infinite; }
-.ab-porco .moeda text { fill: #8a6a10; font-size: 11px; }
-.ab-porco .moeda { opacity: 0; animation: pg-cai 1.8s cubic-bezier(.5, 0, .9, .6) infinite; }
-.ab-porco .m1 { animation-delay: .6s; } .ab-porco .m2 { animation-delay: 1.2s; }
-.ab-porco .gira { transform-box: fill-box; transform-origin: center; animation: ab-gira .45s linear infinite; }
-.ab-porco .faisca path { fill: #fff3b0; transform-box: fill-box; transform-origin: center; animation: pg-faisca .6s ease-out infinite; opacity: 0; }
-@keyframes pg-pula { 0%, 24%, 57%, 90%, 100% { transform: none; } 29%, 62%, 95% { transform: scale(1.05, .92); } 40%, 73% { transform: translateY(-8px) scale(.98, 1.03); } }
-@keyframes pg-sombra { 0%, 24%, 57%, 90%, 100% { transform: scale(1); } 40%, 73% { transform: scale(.8); opacity: .18; } }
-@keyframes pg-rabo { to { transform: rotate(-18deg); } }
-@keyframes pg-pisca { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
-@keyframes pg-cai { 0% { opacity: 0; transform: translateY(-14px); } 8% { opacity: 1; } 30% { opacity: 1; transform: translateY(46px); } 34%, 100% { opacity: 0; transform: translateY(50px) scale(.5); } }
-@keyframes pg-faisca { 0%, 40% { opacity: 0; transform: scale(.2); } 55% { opacity: 1; transform: scale(1.2) rotate(30deg); } 100% { opacity: 0; transform: scale(.4) rotate(60deg); } }
 @keyframes ab-gira { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.15); } }
 
 /* nota correndo */
-.ab-nota .chao path { stroke: #2c3577; stroke-width: 3; stroke-linecap: round; animation: no-chao .5s linear infinite; }
-.ab-nota .papel { fill: #f7f8ff; }
-.ab-nota .rosto circle { fill: #2a2f5c; } .ab-nota .rosto path { stroke: #2a2f5c; }
-.ab-nota .linha { fill: #b6bce6; transform-box: fill-box; transform-origin: left; animation: no-escreve 2.4s ease-in-out infinite; }
-.ab-nota .linha.total { fill: #ffc531; } .ab-nota .l2 { animation-delay: .25s; } .ab-nota .l3 { animation-delay: .5s; } .ab-nota .total { animation-delay: .8s; }
-.ab-nota .perna, .ab-nota .braco { stroke: #f7f8ff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
-.ab-nota .bt { stroke: #c9cdee; }
-.ab-nota .corredor { animation: no-quica .34s ease-in-out infinite alternate; transform-origin: 100px 140px; }
-.ab-nota .pe { transform-origin: 88px 118px; animation: no-passo .34s ease-in-out infinite alternate; }
-.ab-nota .pd { transform-origin: 108px 118px; animation: no-passo .34s ease-in-out infinite alternate-reverse; }
-.ab-nota .bt { transform-origin: 74px 70px; animation: no-passo .34s ease-in-out infinite alternate-reverse; }
-.ab-nota .bf { transform-origin: 126px 70px; animation: no-passo .34s ease-in-out infinite alternate; }
-.ab-nota .suor { fill: #8fd0ff; animation: no-suor 1.1s ease-in infinite; }
-.ab-nota .poeira circle { fill: #6f78b8; transform-box: fill-box; transform-origin: center; animation: no-poeira .68s ease-out infinite; }
-.ab-nota .poeira circle:nth-child(2) { animation-delay: .22s; } .ab-nota .poeira circle:nth-child(3) { animation-delay: .44s; }
-@keyframes no-quica { from { transform: translateY(0) rotate(4deg); } to { transform: translateY(-7px) rotate(6deg); } }
-@keyframes no-passo { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
-@keyframes no-escreve { 0% { transform: scaleX(0); } 30%, 80% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
-@keyframes no-chao { to { transform: translateX(-26px); } }
-@keyframes no-poeira { from { opacity: .8; transform: translateX(0); } to { opacity: 0; transform: translateX(-20px) scale(1.7); } }
-@keyframes no-suor { 0% { opacity: 0; transform: translate(0, 0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(8px, 14px); } }
 
 /* moeda no pix */
 .ab-moeda text { fill: #8a6a10; font-size: 16px; }

@@ -11,9 +11,11 @@ App no ar: https://financas-pessoais-app.pages.dev
 - Painel do mês com saldo, gastos por categoria, evolução e previsão até o salário
 - Lançamentos lidos dos bancos sozinhos, com regras por lugar e sugestão de categoria por IA pro que é novo
 - Contas fixas com aviso de atraso, sugestão de assinatura nova e de assinatura que sumiu
-- Objetivos e metas de investimento, simulações e visão de casal (cada um com a sua conta)
+- Objetivos e metas de investimento, simulações e visão de casal (cada um com a sua conta, com lançamento que dá pra esconder)
+- Categorias, formas de pagamento e cashback que se atualizam com o uso, e hábitos que o app aprende sozinho
 - Chat que responde sobre os próprios números e muda coisas do app quando pedido
 - Notificações no celular (Web Push) e resumo da semana
+- Suporte dentro do app com o texto anonimizado antes de chegar no admin
 - Importar planilha, exportar tudo em Excel e excluir a conta
 
 ## Como é feito
@@ -37,7 +39,7 @@ npx wrangler dev
 
 Sem login de verdade: o `DEV_EMAIL` faz o papel do usuário. O modo demonstração (nos Ajustes) usa dados de exemplo.
 
-Testes: `npm test` (unidade), `node e2e/api.mjs` (API, com o servidor local rodando) e `python e2e/ui.py` (telas, Playwright).
+Testes: `npm test` (unidade), `node e2e/api.mjs` (API, com o servidor local rodando) `python e2e/ui.py` (telas, Playwright) e `python e2e/painel.py` (cada filtro e clique do painel).
 
 ## Publicar a sua própria cópia
 

@@ -156,8 +156,8 @@ function contaInicial(hoje, dono) {
     motivos: eu ? [{ ano: ano - 1, mes: 7, motivo: 'Viagem pra Floripa' }] : [],
     simulacoes: eu ? [{ id: 9101, nome: 'Apartamento em 8 anos', params: { modo: 'alvo', ini: 20000, aporte: 1500, pct: 110, alvo: 250000, prazo: 8, un: 'a', ir: true }, criado_em: null }] : [],
     notas: eu ? [
-      { id: 9201, texto: 'Combinado: delivery no máximo 2x por semana', fixada: 1, criada_em: `${diasAtras(hoje, 20)}T10:00:00Z`, alterada_em: null },
-      { id: 9202, texto: 'Pesquisar seguro do carro antes de março', fixada: 0, criada_em: `${diasAtras(hoje, 6)}T21:00:00Z`, alterada_em: null },
+      { id: 9201, texto: 'Combinado: delivery no máximo 2x por semana', fixada: 1, rotulo: 'casal', criada_em: `${diasAtras(hoje, 20)}T10:00:00Z`, alterada_em: null },
+      { id: 9202, texto: 'Pesquisar seguro do carro antes de março', fixada: 0, rotulo: EU, criada_em: `${diasAtras(hoje, 6)}T21:00:00Z`, alterada_em: null },
     ] : [],
     conversas: [],
     rateios: eu ? [{ id: 9301, data: diasAtras(hoje, 1), valor: 71, nome: 'Jean Souza', chave: 'jean souza', status: 'nova' }] : [],
@@ -369,15 +369,15 @@ export function respostaDemo(url, metodo, init = {}) {
     if (metodo === 'DELETE') { c.lancs.splice(i, 1); return feito(); }
     const { l, erro } = validar({ ...c.lancs[i], ...corpo });
     if (erro) return json({ erro }, 400);
-    c.lancs[i] = { ...c.lancs[i], ...l, ...(corpo.nota !== undefined ? { nota: corpo.nota } : {}), revisar: null, sugerido: 0, alterado_em: agoraIso() };
+    c.lancs[i] = { ...c.lancs[i], ...l, ...(corpo.nota !== undefined ? { nota: corpo.nota } : {}), ...(corpo.privado != null ? { privado: corpo.privado ? 1 : 0 } : {}), revisar: null, sugerido: 0, alterado_em: agoraIso() };
     return feito({ lancamento: c.lancs[i] });
   }
 
-  if (p === '/api/notas' && metodo === 'GET') return json({ notas: [...c.notas].sort((a, b) => b.fixada - a.fixada || String(b.criada_em).localeCompare(String(a.criada_em))) });
+  if (p === '/api/notas' && metodo === 'GET') return json({ eu: EU, parceiro: PAR, notas: [...c.notas].sort((a, b) => b.fixada - a.fixada || String(b.criada_em).localeCompare(String(a.criada_em))) });
   if (p === '/api/notas' && metodo === 'POST') {
     const t = String(corpo.texto || '').trim().slice(0, 2000);
     if (!t) return json({ erro: 'escreva alguma coisa' }, 400);
-    const n = { id: e.prox++, texto: t, fixada: corpo.fixada ? 1 : 0, criada_em: agoraIso(), alterada_em: agoraIso() };
+    const n = { id: e.prox++, texto: t, fixada: corpo.fixada ? 1 : 0, rotulo: corpo.rotulo || 'casal', criada_em: agoraIso(), alterada_em: agoraIso() };
     c.notas.push(n);
     return feito({ nota: n });
   }
@@ -388,6 +388,7 @@ export function respostaDemo(url, metodo, init = {}) {
     if (metodo === 'DELETE') { c.notas = c.notas.filter(x => x !== n); return feito(); }
     if (corpo.texto) n.texto = String(corpo.texto).slice(0, 2000);
     if (corpo.fixada != null) n.fixada = corpo.fixada ? 1 : 0;
+    if (corpo.rotulo) n.rotulo = corpo.rotulo;
     n.alterada_em = agoraIso();
     return feito({ nota: n });
   }
@@ -455,7 +456,10 @@ export function respostaDemo(url, metodo, init = {}) {
   // hábitos: na demonstração guardam só as contas fixas, os lugares e as pessoas, sem reconhecer extrato
   if (p === '/api/habitos' && metodo === 'GET') {
     const h = c.habitos || { lugares: [], pessoas: [], salario: null, titular: [] };
-    return json({ ...h, respondido: true, fixos: (c.auto?.fixos || []).map((f, i) => ({ i, nome: f.nome, texto: (f.contem || []).join(', '), valor: f.valor, parte: f.lancamento?.valor ?? null, categoria: f.lancamento?.categoria || '', forma: f.lancamento?.forma || '', sem_lancar: !f.lancamento })) });
+    // o que a demonstração "aprendeu": o salário dos últimos meses
+    const sal = c.lancs.filter(l => l.categoria === 'Salário' && l.tipo === 'ENTRADA').sort((a, b) => (a.data < b.data ? 1 : -1));
+    const aprendido = { salario: !h.salario && sal.length ? { valor: sal[0].valor, descricao: String(sal[0].descricao || 'salário').toLowerCase(), meses: new Set(sal.slice(0, 6).map(l => l.data.slice(0, 7))).size } : null, correcoes: { n: 0, exemplos: [] } };
+    return json({ ...h, aprendido, respondido: true, fixos: (c.auto?.fixos || []).map((f, i) => ({ i, nome: f.nome, texto: (f.contem || []).join(', '), valor: f.valor, parte: f.lancamento?.valor ?? null, categoria: f.lancamento?.categoria || '', forma: f.lancamento?.forma || '', sem_lancar: !f.lancamento })) });
   }
   if (p === '/api/habitos' && metodo === 'PUT') {
     const velhas = c.auto?.fixos || [];

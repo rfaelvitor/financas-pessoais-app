@@ -774,8 +774,10 @@ function resultadoDe(p) {
 function desenharSalvas() {
   const l = ctx.P().simulacoes || [];
   $('#sim-salvas').hidden = !l.length;
+  // os do casal aparecem juntos, com quem criou; só quem criou apaga
+  const eu = conta.info?.eu?.dono, casal = temParceiro();
   $('#sim-salvas').innerHTML = l.length ? `<h3>Cenários salvos</h3><ul>${l.map(x => `<li>
-      <button class="sim-cen" data-sim-abrir="${x.id}"><b>${esc(x.nome)}</b>
+      <button class="sim-cen" data-sim-abrir="${x.id}"><b>${esc(x.nome)}${casal && x.dono ? ` <span class="etq quem">${esc(x.dono === eu ? nomeEu() : nomeDoDono(x.dono))}</span>` : ''}</b>
         <small>${m(x.params.ini ?? 0)} + ${m(x.params.aporte ?? 0)}/mês · ${formatarCampo(x.params.pct > 0 ? x.params.pct : pctCdi())}% do CDI</small>
         <span>${resultadoDe(x.params)}</span></button>
       <button class="ic-btn peq" data-sim-apagar="${x.id}" aria-label="Apagar cenário">${icone('trash', 16)}</button></li>`).join('')}</ul>` : '';

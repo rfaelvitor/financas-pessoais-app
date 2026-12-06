@@ -36,6 +36,7 @@ const P = {
 "chevron-left": "<path d=\"M15 6l-6 6l6 6\" />",
 "chevron-right": "<path d=\"M9 6l6 6l-6 6\" />",
 "chevron-down": "<path d=\"M6 9l6 6l6 -6\" />",
+"chevron-up": "<path d=\"M6 15l6 -6l6 6\" />",
 "x": "<path d=\"M18 6l-12 12\" /><path d=\"M6 6l12 12\" />",
 "search": "<path d=\"M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0\" /><path d=\"M21 21l-6 -6\" />",
 "building-bank": "<path d=\"M3 21l18 0\" /><path d=\"M3 10l18 0\" /><path d=\"M5 6l7 -3l7 3\" /><path d=\"M4 10l0 11\" /><path d=\"M20 10l0 11\" /><path d=\"M8 14l0 3\" /><path d=\"M12 14l0 3\" /><path d=\"M16 14l0 3\" />",

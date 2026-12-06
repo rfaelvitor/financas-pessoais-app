@@ -300,7 +300,7 @@ async function pedirAjuste(texto) {
   const candidatos = [...recentes.filter(l => l.revisar), ...recentes.filter(l => !l.revisar).sort((a, b) => (b.data || '').localeCompare(a.data || ''))].slice(0, 60);
   if (!candidatos.length) return null;
   const exemplos = [...new Set(todos.filter(l => !l.revisar && l.tipo === 'SAÍDA' && l.descricao).slice(-80).map(l => l.descricao))].slice(-20);
-  const r = await servidor('/api/chat/ajuste', { texto, exemplos, categorias: [...P.listas.despesas, 'Salário', 'Freela', 'Renda extra', 'Reembolso'],
+  const r = await servidor('/api/chat/ajuste', { texto, exemplos, categorias: [...P.listas.despesas, 'Salário', ...(P.config.lista_entradas || [])],
     candidatos: candidatos.map(l => ({ id: l.id, data: l.data, descricao: l.descricao, valor: l.valor, categoria: l.categoria, forma: l.forma, revisar: !!l.revisar })) });
   // um áudio pode corrigir vários lançamentos: um cartão de antes e depois pra cada
   const lista = r.ajustes?.length ? r.ajustes : r.ajuste ? [r.ajuste] : [];
@@ -378,7 +378,7 @@ async function contextoParaIa() {
   }
   return {
     nome: cfg.nome || '', parceiro: conta.info?.parceiro?.nome || '',
-    categorias: P.listas.despesas, entradas: cfg.lista_entradas?.length ? cfg.lista_entradas : ['Freela', 'Renda extra', 'Reembolso'], formas: formasDe(P),
+    categorias: P.listas.despesas, entradas: ['Salário', ...(cfg.lista_entradas || [])], formas: formasDe(P),
     fixas, fixasNomes: nomesFixas(), objetivos: (P.objetivos || []).map(o => o.nome),
     termos: [...cont.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k]) => k),
   };

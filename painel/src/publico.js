@@ -270,7 +270,24 @@ export async function lerHabitos(env, dono) {
     salario: a.salario ? { texto: (a.salario.contem || []).join(', '), valor: a.salario.valor || null, ate_dia: a.salario.ate_dia || 10, descricao: a.salario.descricao || '' } : null,
     titular: (a.titular || []).filter(n => n !== nome),
     respondido: !!(await env.DB.prepare("SELECT 1 FROM config WHERE dono = ? AND chave = 'habitos_em'").bind(dono).first()),
+    aprendido: await aprendidoDe(env, dono, !a.salario),
   };
+}
+// o que o app já descobriu sozinho pelos lançamentos e pelas correções; aparece pronto na tela de hábitos
+async function aprendidoDe(env, dono, querSalario) {
+  const desde = new Date(Date.now() - 125 * 864e5).toISOString().slice(0, 10);
+  const [sal, ap] = await env.DB.batch([
+    env.DB.prepare("SELECT data, descricao, valor FROM lancamentos WHERE dono = ? AND base = 'app' AND categoria = 'Salário' AND tipo = 'ENTRADA' AND data >= ? ORDER BY data DESC LIMIT 12").bind(dono, desde),
+    env.DB.prepare("SELECT chave, categoria, descricao FROM aprendizado WHERE dono = ? AND origem = 'usuario' ORDER BY quando DESC").bind(dono),
+  ]);
+  let salario = null;
+  const ls = sal.results;
+  if (querSalario && ls.length) {
+    const meses = new Set(ls.map(l => l.data.slice(0, 7)));
+    const desc = String(ls[0].descricao || '').trim();
+    salario = { valor: ls[0].valor, descricao: desc && desc === desc.toUpperCase() ? desc.toLowerCase() : desc || 'salário', meses: meses.size };
+  }
+  return { salario, correcoes: { n: ap.results.length, exemplos: ap.results.slice(0, 10).map(r => ({ texto: r.chave, categoria: r.categoria, descricao: r.descricao || '' })) } };
 }
 const termos = t => String(t || '').split(/\s*[,;]\s*/).map(x => x.trim().toUpperCase().slice(0, 40)).filter(x => x.length >= 2).slice(0, 12);
 const numBr = v => { const n = Number(String(v ?? '').replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
@@ -374,8 +391,11 @@ export async function rotasPublico(req, env, url, { eu, email, perfil, admin }) 
       const q = await env.DB.prepare("SELECT dia, tipo, n FROM uso WHERE dono = '_ia' AND dia >= ? ORDER BY dia DESC").bind(desde).all();
       const dias = {};
       for (const r of q.results) {
-        const d = (dias[r.dia] ||= { dia: r.dia, neurons: 0, chamadas: 0, cota: 0, modelos: {} });
+        const d = (dias[r.dia] ||= { dia: r.dia, neurons: 0, chamadas: 0, cota: 0, modelos: {}, real: null, medido_em: null });
         if (r.tipo === 'neurons_c') d.neurons = Math.round(r.n / 100);
+        // o número de verdade vem da Cloudflare, lido pelo GitHub a cada 3 horas (conta também os testes, que rodam fora do app)
+        else if (r.tipo === 'neurons_real') d.real = Math.round(r.n / 100);
+        else if (r.tipo === 'medido_min') d.medido_em = new Date(r.n * 60000).toISOString();
         else if (r.tipo === 'cota') d.cota = r.n;
         else if (r.tipo.startsWith('chamadas:')) { d.chamadas += r.n; d.modelos[r.tipo.slice(9)] = r.n; }
       }

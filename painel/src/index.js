@@ -1,4 +1,4 @@
-import { rotasSuporte } from './suporte.js';
+import { rotasSuporte, fecharResolvidos } from './suporte.js';
 import { rotasPublico, contaDoEmail, perfilDe, marcarAcesso, ehAdmin, contarUso, lerHabitos, salvarHabitos } from './publico.js';
 // API do painel. As páginas e arquivos estáticos vêm de public/ (assets do Worker)
 // Quem entra passa antes pelo Cloudflare Access; aqui conferimos o token dele de novo
@@ -58,6 +58,44 @@ const json = (corpo, status = 200) => new Response(JSON.stringify(corpo), {
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
 });
 
+// categorias, formas e cashback sempre em dia: o que a pessoa salvou mais o que ela usou de verdade no último ano
+// (planilha importada, banco, lançamentos dela). O "-" das linhas de salário e investimento não é forma de pagamento
+const PADRAO_DESPESAS = ['Moradia', 'Transporte', 'Alimentação', 'Saúde / higiene', 'Lazer', 'Bem-estar / shopping', 'Educação', 'Outros'];
+const PADRAO_ENTRADAS = ['Freela', 'Renda extra', 'Reembolso'];
+const PADRAO_FORMAS = ['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Boleto'];
+const DO_APP = new Set(['Investimento', 'Resgate', 'Rendimentos', 'Rendimento', 'Salário']);
+function listasVivas(cfg, ls) {
+  const desde = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const uso = { SAÍDA: new Map(), ENTRADA: new Map(), forma: new Map() }, cbs = {};
+  const conta = (m, k) => { if (k && k !== '-') m.set(k, (m.get(k) || 0) + 1); };
+  for (const r of ls) {
+    if (r.data < desde) continue;
+    if (uso[r.tipo]) conta(uso[r.tipo], r.categoria);
+    conta(uso.forma, r.forma);
+    if (r.forma && r.valor > 0) (cbs[r.forma] ||= []).push(r.cashback > 0 ? r.cashback / r.valor * 100 : 0);
+  }
+  const lista = v => (Array.isArray(v) ? v : null);
+  const junta = (salva, m, fora = new Set()) => {
+    const base = salva.filter(x => x && x !== '-' && !DO_APP.has(x) && !fora.has(x));
+    const novos = [...m.entries()].filter(([k]) => !base.includes(k) && !DO_APP.has(k) && !fora.has(k)).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    return [...base, ...novos];
+  };
+  const despesas = junta(lista(cfg.lista_despesas) || PADRAO_DESPESAS, uso.SAÍDA);
+  // entradas de exemplo que nunca foram usadas saem da lista
+  const ent = lista(cfg.lista_entradas);
+  const soPadrao = !ent || (ent.length === PADRAO_ENTRADAS.length && ent.every(x => PADRAO_ENTRADAS.includes(x)));
+  const entradas = junta((ent || PADRAO_ENTRADAS).filter(x => !soPadrao || uso.ENTRADA.has(x)), uso.ENTRADA, new Set(despesas));
+  const formas = junta(lista(cfg.lista_formas) || PADRAO_FORMAS, uso.forma);
+  let cb = {};
+  try { cb = typeof cfg.cashback_formas === 'string' ? JSON.parse(cfg.cashback_formas) : (cfg.cashback_formas || { 'InfinitePay Crédito': 1.5 }); } catch { cb = {}; }
+  // cashback que a pessoa não informou: o mais comum nas compras com aquela forma (quando a maioria teve cashback)
+  for (const f of formas) {
+    const xs = (cbs[f] || []).filter(Boolean).sort((a, b) => a - b);
+    if (cb[f] == null && xs.length >= 3 && xs.length * 2 >= cbs[f].length) cb[f] = Math.round(xs[Math.floor(xs.length / 2)] * 10) / 10;
+  }
+  return { lista_despesas: despesas, lista_entradas: entradas, lista_formas: formas, cashback_formas: Object.fromEntries(Object.entries(cb).filter(([f]) => formas.includes(f))) };
+}
+
 // só existe a base do app
 async function basePadrao() {
   return 'app';
@@ -65,7 +103,7 @@ async function basePadrao() {
 
 async function dados(env, dono, base) {
   const [l, a, c, m, n, o, om, pe, mb, sim, sb, rv, iv, ih, ct, rf, rfm, ctx2, cf] = await env.DB.batch([
-    env.DB.prepare('SELECT ano, data, categoria, tipo, forma, descricao, valor, cashback FROM lancamentos WHERE dono = ? AND base = ? ORDER BY ano, linha').bind(dono, base),
+    env.DB.prepare('SELECT ano, data, categoria, tipo, forma, descricao, valor, cashback, privado, ext_id FROM lancamentos WHERE dono = ? AND base = ? ORDER BY ano, linha').bind(dono, base),
     env.DB.prepare('SELECT valor, saldo_real FROM ajuste_saldo WHERE dono = ? AND base = ? ORDER BY linha').bind(dono, base),
     env.DB.prepare("SELECT chave, valor FROM config WHERE dono = ? AND chave NOT IN ('automacao', 'pluggy_itens')").bind(dono),
     env.DB.prepare('SELECT ano, mes, motivo FROM motivos WHERE dono = ?').bind(dono),
@@ -78,7 +116,8 @@ async function dados(env, dono, base) {
     env.DB.prepare('SELECT ano, mes, meta FROM plano_economia WHERE dono = ?').bind(dono),
     env.DB.prepare(`SELECT objetivo_id, dono, pct, inicial, inicio FROM objetivo_membros
       WHERE objetivo_id IN (SELECT id FROM objetivos WHERE dono = ?1 UNION SELECT objetivo_id FROM objetivo_membros WHERE dono = ?1)`).bind(dono),
-    env.DB.prepare('SELECT id, nome, params, criado_em FROM simulacoes WHERE dono = ? ORDER BY id').bind(dono),
+    // cenários do simulador: os da pessoa e os do casal, cada um com quem criou
+    env.DB.prepare(`SELECT id, dono, nome, params, criado_em FROM simulacoes WHERE dono = ?1 OR dono = (SELECT CASE WHEN dono_a = ?1 THEN dono_b ELSE dono_a END FROM vinculos WHERE status = 'aceito' AND (dono_a = ?1 OR dono_b = ?1) LIMIT 1) ORDER BY id`).bind(dono),
     // saldo por banco dos últimos ~70 dias (dá pra comparar com o mesmo dia do mês anterior)
     env.DB.prepare("SELECT dia, banco, valor FROM saldos_bancos WHERE dono = ? AND dia >= date('now', '-70 days') ORDER BY dia, banco").bind(dono),
     // o que veio do banco e espera conferência (fica na base do app)
@@ -102,16 +141,23 @@ async function dados(env, dono, base) {
     env.DB.prepare('SELECT bill_id, cartao_id, vencimento, total FROM cartao_faturas WHERE dono = ? ORDER BY vencimento DESC').bind(dono),
   ]);
   const anos = {};
-  for (const r of l.results) (anos[r.ano] ||= []).push([r.data, r.categoria, r.tipo, r.forma, r.descricao, r.valor, r.cashback]);
+  // lançamentos marcados como privados: guardados à parte pra borrar só eles quando a outra pessoa olha
+  const privados = { linhas: [], ext: [] };
+  for (const r of l.results) {
+    const ls = (anos[r.ano] ||= []);
+    if (r.privado) { privados.linhas.push([r.ano, ls.length]); if (r.ext_id) privados.ext.push(String(r.ext_id)); }
+    ls.push([r.data, r.categoria, r.tipo, r.forma, r.descricao, r.valor, r.cashback]);
+  }
   const config = {};
   for (const r of c.results) {
     config[r.chave] = r.chave.startsWith('lista_') ? JSON.parse(r.valor || '[]') : r.valor;
   }
+  Object.assign(config, listasVivas(config, l.results));
   const bases = { app: 0 };
   for (const r of n.results) if (r.base === 'app') bases.app = r.n;
   const simulacoes = sim.results.map(x => ({ ...x, params: JSON.parse(x.params || '{}') }));
   return { dono, base, bases, anos, ajuste: a.results, config, motivos: m.results, objetivos: o.results, movs: om.results, plano: pe.results, membros: mb.results, simulacoes, bancos: sb.results, revisar: rv.results[0]?.n || 0,
-    investimentos: iv.results.map(x => ({ ...x, movs: JSON.parse(x.movs || '[]') })), investHist: ih.results, cartoes: ct.results, rendFora: rf.results, rendForaMes: rfm.results[0] || null, cartaoTx: ctx2.results, faturas: cf.results };
+    investimentos: iv.results.map(x => ({ ...x, movs: JSON.parse(x.movs || '[]') })), investHist: ih.results, cartoes: ct.results, rendFora: rf.results, rendForaMes: rfm.results[0] || null, cartaoTx: ctx2.results, faturas: cf.results, privados };
 }
 
 // o que falta configurar na conta (a faixa "Configuração 3 de 5" do painel)
@@ -240,7 +286,7 @@ function validar(corpo) {
   return { l };
 }
 
-const CAMPOS = 'id, ano, linha, data, mes, categoria, tipo, forma, descricao, valor, cashback, origem, ext_id, revisar, sugerido, opcoes, chave, nota, criado_em, alterado_em, data_real';
+const CAMPOS = 'id, ano, linha, data, mes, categoria, tipo, forma, descricao, valor, cashback, origem, ext_id, revisar, sugerido, opcoes, chave, nota, criado_em, alterado_em, data_real, privado';
 
 async function proximaLinha(env, dono, base, ano) {
   const r = await env.DB.prepare('SELECT COALESCE(MAX(linha), 0) + 1 AS n FROM lancamentos WHERE dono = ? AND base = ? AND ano = ?').bind(dono, base, ano).first();
@@ -256,8 +302,20 @@ function semTexto() {
   return (d, cat) => (['Investimento', 'Resgate', 'Rendimentos'].includes(cat) ? d : cod(d) + (/\bfixo\b/i.test(d || '') ? ' - fixo' : ''));
 }
 
-function censurar(d, alheio) {
-  if (!alheio) return d;
+// com os lançamentos à mostra pra outra pessoa, os marcados como privados continuam borrados
+function censurarPrivados(d) {
+  const cod = semTexto(), { linhas = [], ext = [] } = d.privados || {};
+  delete d.privados;
+  for (const [ano, i] of linhas) { const r = d.anos?.[ano]?.[i]; if (r) r[4] = cod(r[4], r[1]); }
+  const doPrivado = t => ext.some(e => e === String(t.tx_id) || e.startsWith(`${t.tx_id}`));
+  if (ext.length) d.cartaoTx = (d.cartaoTx || []).map(t => (doPrivado(t) ? { ...t, descricao: cod(t.descricao) } : t));
+  return d;
+}
+
+function censurar(d, alheio, parceiro = false) {
+  const priv = d.privados;
+  delete d.privados;
+  if (!alheio) return parceiro ? censurarPrivados({ ...d, privados: priv }) : d;
   const cod = semTexto();
   for (const ls of Object.values(d.anos || {})) for (const l of ls) l[4] = cod(l[4], l[1]);
   const PAGTO = /pagamento\s*(de\s*)?(da\s*)?fatura|pagamento\s*(recebido|efetuado)|pgto\.?\s*fat|^pagamento$|^pagto/i;
@@ -267,7 +325,7 @@ function censurar(d, alheio) {
   return d;
 }
 
-async function rotasLancamentos(req, env, dono, url, alheio = false) {
+async function rotasLancamentos(req, env, dono, url, alheio = false, parceiro = false) {
   const agora = new Date().toISOString();
   const m = url.pathname.match(/^\/api\/lancamentos(?:\/(\d+))?$/);
   const id = m[1] ? Number(m[1]) : null;
@@ -279,9 +337,10 @@ async function rotasLancamentos(req, env, dono, url, alheio = false) {
       ? env.DB.prepare(`SELECT ${CAMPOS} FROM lancamentos WHERE dono = ? AND base = ? AND ano = ? ORDER BY data DESC, linha DESC`).bind(dono, base, ano)
       : env.DB.prepare(`SELECT ${CAMPOS} FROM lancamentos WHERE dono = ? AND base = ? ORDER BY data DESC, linha DESC`).bind(dono, base);
     const lancamentos = (await q.all()).results;
-    if (alheio) {
+    if (alheio || parceiro) {
       const cod = semTexto();
-      for (const l of lancamentos) Object.assign(l, { descricao: cod(l.descricao, l.categoria), nota: null, opcoes: null, chave: null, ext_id: null, revisar: null, sugerido: 0, oculto: true });
+      // tudo borrado, ou só os marcados como privados quando a pessoa mostra os lançamentos
+      for (const l of lancamentos) if (alheio || l.privado) Object.assign(l, { descricao: cod(l.descricao, l.categoria), nota: null, opcoes: null, chave: null, ext_id: null, revisar: null, sugerido: 0, oculto: true });
     }
     return json({ base, lancamentos });
   }
@@ -292,9 +351,9 @@ async function rotasLancamentos(req, env, dono, url, alheio = false) {
     const { l, erro } = validar(corpoPost);
     if (erro) return json({ erro }, 400);
     const linha = await proximaLinha(env, dono, 'app', l.ano);
-    const r = await env.DB.prepare(`INSERT INTO lancamentos (dono, base, ano, linha, data, mes, categoria, tipo, forma, descricao, valor, cashback, origem, criado_em, alterado_em, data_real)
-      VALUES (?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${CAMPOS}`)
-      .bind(dono, l.ano, linha, l.data, l.mes, l.categoria, l.tipo, l.forma, l.descricao, l.valor, l.cashback, corpoPost.origem === 'chat' ? 'chat' : 'manual', agora, agora, l.data_real).first();
+    const r = await env.DB.prepare(`INSERT INTO lancamentos (dono, base, ano, linha, data, mes, categoria, tipo, forma, descricao, valor, cashback, origem, criado_em, alterado_em, data_real, privado)
+      VALUES (?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${CAMPOS}`)
+      .bind(dono, l.ano, linha, l.data, l.mes, l.categoria, l.tipo, l.forma, l.descricao, l.valor, l.cashback, corpoPost.origem === 'chat' ? 'chat' : 'manual', agora, agora, l.data_real, corpoPost.privado ? 1 : 0).first();
     // lançado pelo chat: a categoria escolhida vale pras próximas vezes que escrever o mesmo
     if (corpoPost.origem === 'chat' && corpoPost.chave && l.tipo === 'SAÍDA') {
       await env.DB.prepare(`INSERT INTO aprendizado (dono, chave, categoria, descricao, origem, quando) VALUES (?, ?, ?, ?, 'usuario', ?)
@@ -308,15 +367,19 @@ async function rotasLancamentos(req, env, dono, url, alheio = false) {
   const atual = await env.DB.prepare(`SELECT ${CAMPOS}, base FROM lancamentos WHERE id = ? AND dono = ?`).bind(id, dono).first();
   if (!atual) return json({ erro: 'lançamento não encontrado' }, 404);
   if (atual.base !== 'app') return json({ erro: 'lançamentos da planilha se editam no Excel até a migração' }, 409);
+  // o privado é só de quem lançou: a outra pessoa nem vê, então também não mexe
+  if (parceiro && atual.privado) return json({ erro: 'esse lançamento é privado' }, 403);
 
   if (req.method === 'PUT') {
-    const { l, erro } = validar({ ...atual, ...(await req.json().catch(() => ({}))) });
+    const corpo = await req.json().catch(() => ({}));
+    const { l, erro } = validar({ ...atual, ...corpo });
     if (erro) return json({ erro }, 400);
+    const privado = corpo.privado == null || parceiro ? (atual.privado ? 1 : 0) : (corpo.privado ? 1 : 0);
     const linha = l.ano === atual.ano ? atual.linha : await proximaLinha(env, dono, 'app', l.ano);
     // salvar um lançamento que estava pra revisar confirma: sai da lista e a nuvem aprende a categoria
-    const ops = [env.DB.prepare(`UPDATE lancamentos SET ano = ?, linha = ?, data = ?, mes = ?, categoria = ?, tipo = ?, forma = ?, descricao = ?, valor = ?, cashback = ?, revisar = NULL, sugerido = 0, alterado_em = ?, data_real = ?
+    const ops = [env.DB.prepare(`UPDATE lancamentos SET ano = ?, linha = ?, data = ?, mes = ?, categoria = ?, tipo = ?, forma = ?, descricao = ?, valor = ?, cashback = ?, revisar = NULL, sugerido = 0, alterado_em = ?, data_real = ?, privado = ?
       WHERE id = ? AND dono = ? RETURNING ${CAMPOS}`)
-      .bind(l.ano, linha, l.data, l.mes, l.categoria, l.tipo, l.forma, l.descricao, l.valor, l.cashback, agora, l.data_real, id, dono)];
+      .bind(l.ano, linha, l.data, l.mes, l.categoria, l.tipo, l.forma, l.descricao, l.valor, l.cashback, agora, l.data_real, privado, id, dono)];
     if (atual.chave && l.tipo === 'SAÍDA' && (atual.revisar || atual.categoria !== l.categoria || atual.descricao !== l.descricao)) {
       ops.push(env.DB.prepare(`INSERT INTO aprendizado (dono, chave, categoria, descricao, origem, quando) VALUES (?, ?, ?, ?, 'usuario', ?)
         ON CONFLICT (dono, chave) DO UPDATE SET categoria = excluded.categoria, descricao = excluded.descricao, origem = 'usuario', quando = excluded.quando`)
@@ -335,11 +398,12 @@ async function rotasLancamentos(req, env, dono, url, alheio = false) {
 
 // ---------- anotações (texto livre nos Objetivos) ----------
 // as anotações são de quem escreveu, mas o casal vê as dos dois; as "do casal" os dois podem mudar
+const rotuloNota = (r, eu, par) => (r === eu || (par && r === par) ? r : 'casal');
 async function rotasNotas(req, env, eu, url) {
   const agora = new Date().toISOString();
   const id = Number(url.pathname.split('/')[3]) || null;
   const par = await parceiroDe(env, eu);
-  const CAMPOS_N = 'id, dono, texto, fixada, casal, criada_em, alterada_em';
+  const CAMPOS_N = 'id, dono, texto, fixada, casal, rotulo, criada_em, alterada_em';
   if (!id && req.method === 'GET') {
     const r = await env.DB.prepare(`SELECT ${CAMPOS_N} FROM notas WHERE dono = ? OR dono = ? ORDER BY fixada DESC, criada_em DESC LIMIT 400`).bind(eu, par || eu).all();
     return json({ eu, parceiro: par, notas: r.results });
@@ -348,20 +412,23 @@ async function rotasNotas(req, env, eu, url) {
   const t = texto(c.texto, 2000);
   if (!id && req.method === 'POST') {
     if (!t) return json({ erro: 'escreva alguma coisa' }, 400);
-    const r = await env.DB.prepare(`INSERT INTO notas (dono, texto, fixada, casal, criada_em, alterada_em) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${CAMPOS_N}`)
-      .bind(eu, t, c.fixada ? 1 : 0, c.casal && par ? 1 : 0, agora, agora).first();
+    // rótulo: do casal (padrão) ou de uma das duas pessoas, não importa quem escreveu
+    const rotulo = rotuloNota(c.rotulo, eu, par);
+    const r = await env.DB.prepare(`INSERT INTO notas (dono, texto, fixada, casal, rotulo, criada_em, alterada_em) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${CAMPOS_N}`)
+      .bind(eu, t, c.fixada ? 1 : 0, rotulo === 'casal' ? 1 : 0, rotulo, agora, agora).first();
     return json({ nota: r });
   }
-  // a própria, ou uma do casal escrita pela outra pessoa
-  const pode = 'id = ? AND (dono = ? OR (casal = 1 AND dono = ?))';
+  // as anotações são do casal: qualquer um dos dois muda ou apaga
+  const pode = 'id = ? AND (dono = ? OR dono = ?)';
   if (id && req.method === 'PUT') {
-    const r = await env.DB.prepare(`UPDATE notas SET texto = COALESCE(?, texto), fixada = COALESCE(?, fixada), alterada_em = ? WHERE ${pode} RETURNING ${CAMPOS_N}`)
-      .bind(t || null, c.fixada == null ? null : (c.fixada ? 1 : 0), agora, id, eu, par || eu).first();
-    return r ? json({ nota: r }) : json({ erro: 'só quem escreveu muda essa anotação' }, 403);
+    const rotulo = c.rotulo == null ? null : rotuloNota(c.rotulo, eu, par);
+    const r = await env.DB.prepare(`UPDATE notas SET texto = COALESCE(?, texto), fixada = COALESCE(?, fixada), rotulo = COALESCE(?, rotulo), casal = CASE WHEN COALESCE(?, rotulo) = 'casal' THEN 1 ELSE 0 END, alterada_em = ? WHERE ${pode} RETURNING ${CAMPOS_N}`)
+      .bind(t || null, c.fixada == null ? null : (c.fixada ? 1 : 0), rotulo, rotulo, agora, id, eu, par || eu).first();
+    return r ? json({ nota: r }) : json({ erro: 'essa anotação não é sua nem do casal' }, 403);
   }
   if (id && req.method === 'DELETE') {
     const r = await env.DB.prepare(`DELETE FROM notas WHERE ${pode} RETURNING id`).bind(id, eu, par || eu).first();
-    return r ? json({ ok: true }) : json({ erro: 'só quem escreveu apaga essa anotação' }, 403);
+    return r ? json({ ok: true }) : json({ erro: 'essa anotação não é sua nem do casal' }, 403);
   }
   return json({ erro: 'método não suportado' }, 405);
 }
@@ -531,6 +598,7 @@ export default {
     ctx.waitUntil(sincronizar(env, dono, conferir ? 'conferencia' : 'agendada', new Date(), { conferir })
       .then(() => resumoDoMes(env, dono, hojeBrasil(), avisar))
       .then(() => resumoDaSemana(env, dono, new Date(), avisar, async d => ({ itensFixas: (await fixasDe(env, d, false)).itens, situacao: situacaoDoMes })))
+      .then(() => fecharResolvidos(env))
       .catch(e => console.log('agendada', e.message)));
   },
 
@@ -580,7 +648,7 @@ export default {
     if (url.pathname === '/api/dados' && req.method === 'GET') {
       const pedida = url.searchParams.get('base');
       const base = BASES.has(pedida) ? pedida : await basePadrao(env, dono);
-      return json({ email, contas: await contas(env, eu, email), perfil: { admin, termos_em: perfil.termos_em, boas_vindas_em: perfil.boas_vindas_em, flags: perfil.flags, setup: await setupDe(env, eu) }, ...censurar(await dados(env, dono, base), alheio) });
+      return json({ email, contas: await contas(env, eu, email), perfil: { admin, termos_em: perfil.termos_em, boas_vindas_em: perfil.boas_vindas_em, flags: perfil.flags, setup: await setupDe(env, eu) }, ...censurar(await dados(env, dono, base), alheio, dono !== eu) });
     }
     if (url.pathname.startsWith('/api/casal')) return rotasCasal(req, env, eu, email, url);
     // botão "atualizar agora": lê o Meu Pluggy na hora (ele mesmo atualiza os bancos 1x por dia)
@@ -603,7 +671,9 @@ export default {
     }
     const sm = url.pathname.match(/^\/api\/simulacoes\/(\d+)$/);
     if (sm && req.method === 'DELETE') {
-      await env.DB.prepare('DELETE FROM simulacoes WHERE id = ? AND dono = ?').bind(Number(sm[1]), dono).run();
+      // no casal qualquer um dos dois pode apagar
+      const par = await parceiroDe(env, dono);
+      await env.DB.prepare('DELETE FROM simulacoes WHERE id = ? AND (dono = ? OR dono = ?)').bind(Number(sm[1]), dono, par || dono).run();
       return json({ ok: true });
     }
 
@@ -618,7 +688,7 @@ export default {
     if (url.pathname.startsWith('/api/push') || url.pathname.startsWith('/api/avisos')) return rotasAvisos(req, env, dono, eu, url);
     if (url.pathname.startsWith('/api/lancamentos')) {
       if (alheio && !(req.method === 'GET' && url.pathname === '/api/lancamentos')) return json({ erro: 'os lançamentos de quem é parceiro ficam borrados: só a própria pessoa vê e muda' }, 403);
-      return rotasLancamentos(req, env, dono, url, alheio);
+      return rotasLancamentos(req, env, dono, url, alheio, dono !== eu);
     }
     if (url.pathname.startsWith('/api/objetivos') || url.pathname === '/api/plano') return rotasObjetivos(req, env, dono, url);
     if (url.pathname.startsWith('/api/notas')) return rotasNotas(req, env, eu, url);

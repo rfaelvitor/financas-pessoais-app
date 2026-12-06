@@ -64,17 +64,17 @@ const mesDe = d => Number(d.slice(5, 7));
 // T linha do tempo, D "Data" do menu, C categoria, F forma de pagamento,
 // B barra clicada na distribuição, E mês clicado na evolução, K mês clicado no combo/economia, A mês clicado nos aportes
 export const REGRAS = {
-  receita: 'TDKA',         // receitas e média: categoria, forma e a barra não mexem
+  receita: 'TDEKA',        // receita: só o período; categoria, forma e a barra clicada são filtros de gasto
   despesa: 'TDCFBEKA',     // despesas, fixas, variáveis, médias e % de fixas/variáveis
-  relacao: 'TDEKA',        // % despesa, economia, % economia, média economia
-  gauge: 'TDEKA',          // velocímetro e "Máximo"
+  relacao: 'TDEKA',        // economia e % economia: receita menos todos os gastos do período
+  gauge: 'TDEKA',          // limite de gastos: vale pro gasto todo, não pra uma categoria
   distrib: 'TDCFEKA',      // a barra clicada só destaca, não filtra o próprio gráfico
   top5: 'TDCFBEKA',
   cashback: 'TDCFBEKA',
   evolucao: 'CFB',
   combo: 'E',
-  area: 'FE',
-  aportes: 'DCFBEK',
+  area: 'E',               // sobra x meta é da conta inteira: forma de pagamento não muda
+  aportes: '',             // investimentos: o ano todo, sem filtro de gasto (o período só destaca)
 };
 
 function xmesVale(f, r) {
@@ -190,7 +190,8 @@ export function pagina1(p, f) {
     despesas: d.despesas, fixas: d.fixas, variaveis: d.variaveis,
     mediaDespesa: media(d.despesas, REGRAS.despesa), mediaFixas: media(d.fixas, REGRAS.despesa), mediaVariaveis: media(d.variaveis, REGRAS.despesa),
     pctFixas: divide(d.fixas, d.despesas), pctVariaveis: divide(d.variaveis, d.despesas),
-    pctDespesa: divide(rel.despesas, rel.receita),
+    // % da receita que foi pros gastos filtrados (com uma categoria, quanto dela come da receita)
+    pctDespesa: divide(d.despesas, rec),
     economia: rel.economia, pctEconomia: divide(rel.economia, rel.receita), mediaEconomia: media(rel.economia, REGRAS.relacao),
     gaugeReceita: g.receita, gaugeDespesas: g.despesas,
     meta, limiteGasto: limite, gastoLimite: limite - g.despesas,

@@ -13,7 +13,7 @@ let ctx = { avisar: () => {}, admin: false };
 const TIPOS = [
   { k: 'bug', nome: 'Algo não funciona', ic: 'bug', dica: 'Conte o que você fez, o que esperava e o que aconteceu. Em que tela foi?' },
   { k: 'dado', nome: 'Lançamento ou valor errado', ic: 'receipt', dica: 'Anexe os lançamentos e diga o que precisa mudar em cada um.' },
-  { k: 'duvida', nome: 'Dúvida', ic: 'help', dica: 'Pergunte do jeito que vier: como funciona, onde fica, por que mostra tal número.' },
+  { k: 'duvida', nome: 'Dúvida', ic: 'help', dica: 'Pergunte do jeito que vier. Dica: o chat do app responde na hora muita coisa de como funciona.' },
   { k: 'ideia', nome: 'Sugestão', ic: 'bulb', dica: 'O que faria o app ficar melhor pra você?' },
 ];
 const STATUS = { aberto: 'Aberto', andamento: 'Em andamento', precisa_voce: 'Precisa de você', resolvido: 'Resolvido', fechado: 'Encerrado' };
@@ -34,6 +34,9 @@ function janela(id, html, classe = '') {
   return d;
 }
 const pill = st => `<span class="sup-pill st-${st}">${STATUS[st] || st}</span>`;
+const reabrivel = c => c.status === 'fechado' && Date.now() - new Date(c.atualizado_em).getTime() < 30 * 864e5;
+// há quanto tempo, curto
+const ha = iso => { const m = Math.max(0, (Date.now() - new Date(iso)) / 6e4); return m < 60 ? `${Math.round(m) || 1} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 
 export function iniciarSuporte({ avisar, admin }) {
   ctx = { avisar, admin };
@@ -66,7 +69,8 @@ export async function montarLista() {
   el.innerHTML = chamados.length
     ? `<ul class="sup-lista">${chamados.map(c => `<li><button type="button" data-abrir-chamado="${c.id}">
         <span class="sup-l1"><b>${esc(c.titulo)}</b>${c.novo || c.pede_acesso ? '<i class="ponto"></i>' : ''}</span>
-        <span class="sup-l2">${pill(c.pede_acesso ? 'precisa_voce' : c.status)}<small>#${c.id} · ${quando(c.atualizado_em)}</small></span></button></li>`).join('')}</ul>`
+        <span class="sup-l2">${pill(c.pede_acesso ? 'precisa_voce' : c.status)}<small>#${c.id} · ${quando(c.atualizado_em)}</small></span>
+        ${c.status === 'resolvido' ? '<span class="sup-l3">Resolveu? Toque pra confirmar</span>' : c.resposta ? `<span class="sup-l3">Rafael: ${esc(c.resposta)}</span>` : ''}</button></li>`).join('')}</ul>`
     : '<p class="dica">Nenhum chamado ainda.</p>';
 }
 
@@ -201,73 +205,115 @@ export async function verChamado(id) {
     ${c.refs.length ? `<ul class="sup-refs">${c.refs.map((r, i) => `<li><span>${i + 1}. ${r.lanc ? `<b>${esc(r.lanc.descricao)}</b> <small>${dataBr(r.lanc.data)} · ${dinheiro(r.lanc.valor)}</small>` : '<small>lançamento não existe mais</small>'}<br><small>${CAMPOS[r.campo] || r.campo}${r.novo ? ` → ${esc(r.novo)}` : ''}</small></span>${r.aplicado_em ? `<em class="ok">${icone('check', 14)}aplicada</em>` : ''}</li>`).join('')}</ul>` : ''}
     <div class="sup-msgs">${c.msgs.map(m => `<div class="sup-msg ${m.autor}"><p>${esc(m.texto).replace(/\n/g, '<br>')}</p><small>${m.autor === 'admin' ? 'Rafael' : m.autor === 'sistema' ? 'App' : 'Você'} · ${quando(m.criado_em)}</small></div>`).join('') || '<p class="dica">Ainda sem resposta. Você recebe um aviso quando tiver.</p>'}</div>
     ${c.acessos.length ? `<details class="sup-det"><summary>Quem viu seus dados (${c.acessos.length})</summary><ul class="sup-log">${c.acessos.map(a => `<li>${quando(a.quando)}: ${esc(a.o_que)}</li>`).join('')}</ul></details>` : ''}
+    ${c.status === 'resolvido' ? `<div class="sup-resolveu"><b>Resolveu?</b><p class="dica">Se sim, o chamado é encerrado. Se não, ele volta pra fila. Dá pra escrever o que falta aqui embaixo antes de tocar.</p>
+      <div class="linha-acao"><button type="button" class="botao peq" data-resolveu="1">${icone('check', 16)}Sim, resolveu</button><button type="button" class="botao claro peq" data-resolveu="0">Ainda não</button></div></div>` : ''}
     ${aberto ? `<label>Responder <textarea name="resp" rows="2" maxlength="2000" placeholder="valores e nomes também são escondidos do Rafael"></textarea></label>` : ''}
-    <div class="acoes">${aberto ? '<button type="button" class="botao claro perigo-claro" data-encerrar>Encerrar chamado</button>' : ''}<span class="dir"><button type="button" class="botao claro" data-fechar>Fechar</button>${aberto ? `<button type="button" class="botao" data-resp>${icone('send', 16)}Enviar</button>` : ''}</span></div>`;
+    <div class="acoes">${aberto ? '<button type="button" class="botao claro perigo-claro" data-encerrar>Encerrar chamado</button>' : reabrivel(c) ? '<button type="button" class="botao claro" data-reabrir>Reabrir</button>' : ''}<span class="dir"><button type="button" class="botao claro" data-fechar>Fechar</button>${aberto ? `<button type="button" class="botao" data-resp>${icone('send', 16)}Enviar</button>` : ''}</span></div>`;
   d.querySelector('[data-fechar]').onclick = () => d.close();
   const acao = async (url, corpo, msg) => { try { await pedir(url, 'POST', corpo); if (msg) ctx.avisar(msg); verChamado(id); montarLista(); } catch (e) { ctx.avisar(e.message); } };
   d.querySelector('[data-permitir]')?.addEventListener('click', () => acao(`/api/suporte/${id}/acesso`, { permitir: true }, 'Acesso liberado por 24h'));
   d.querySelector('[data-recusar]')?.addEventListener('click', () => acao(`/api/suporte/${id}/acesso`, { permitir: false }, 'Acesso fechado'));
   d.querySelector('[data-resp]')?.addEventListener('click', () => { const t = d.querySelector('[name=resp]').value.trim(); if (t) acao(`/api/suporte/${id}/msg`, { texto: t }); });
+  d.querySelectorAll('[data-resolveu]').forEach(b => b.addEventListener('click', async () => {
+    const sim = b.dataset.resolveu === '1';
+    await acao(`/api/suporte/${id}/resolveu`, { sim, texto: d.querySelector('[name=resp]')?.value.trim() || '' }, sim ? 'Obrigado! Chamado encerrado' : 'Reaberto. Conte o que ainda falta');
+  }));
+  d.querySelector('[data-reabrir]')?.addEventListener('click', () => acao(`/api/suporte/${id}/reabrir`, {}, 'Chamado reaberto'));
   d.querySelector('[data-encerrar]')?.addEventListener('click', async () => {
     if (await confirmar({ titulo: 'Encerrar o chamado?', corpo: '<p>Se tiver acesso liberado, ele também é fechado.</p>', ok: 'Encerrar' })) acao(`/api/suporte/${id}/fechar`, {}, 'Chamado encerrado');
   });
 }
 
 // ---------- admin ----------
+// lista curta como a da pessoa; tocar abre o chamado inteiro numa janela
+let filtroAdm = 'vez', chamadosAdm = [];
+const RAPIDAS = ['Recebi, vou olhar ainda hoje.', 'Corrigi. Pode conferir e me dizer se ficou certo?', 'Consegue me contar em que tela foi e se acontece sempre?', 'Isso é uma ideia boa, anotei pra uma próxima versão.'];
 export async function montarChamadosAdmin() {
   const el = $('#admin-chamados');
   if (!el) return;
-  el.innerHTML = '<p class="dica">Carregando…</p>';
-  let cs;
-  try { cs = (await pedir('/api/admin/chamados')).chamados; } catch (e) { el.innerHTML = `<p class="dica">${esc(e.message)}</p>`; return; }
-  const abertos = cs.filter(c => !['resolvido', 'fechado'].includes(c.status)).length;
+  if (!chamadosAdm.length) el.innerHTML = '<p class="dica">Carregando…</p>';
+  try { chamadosAdm = (await pedir('/api/admin/chamados')).chamados; } catch (e) { el.innerHTML = `<p class="dica">${esc(e.message)}</p>`; return; }
+  const cs = chamadosAdm;
+  const abertos = cs.filter(c => !['resolvido', 'fechado'].includes(c.status)), vez = cs.filter(c => c.sua_vez);
   document.querySelector('[data-aj-aba="admin"]')?.classList.toggle('tem-novo', cs.some(c => c.novo));
-  el.innerHTML = `<p class="dica">${abertos} em aberto. Você vê o texto anonimizado; o conteúdo dos lançamentos só aparece com permissão da pessoa, e cada olhada fica registrada pra ela.</p>
-    ${cs.length ? `<ul class="adm-sup">${cs.map(c => `<li class="${c.novo ? 'novo' : ''}" data-ch="${c.id}">
-      <div class="adm-cab"><b>#${c.id} ${esc(c.titulo)}</b>${pill(c.status)}</div>
-      <div class="adm-num"><span>${esc(c.nome || c.dono)}</span><span>${esc(TIPOS.find(t => t.k === c.tipo)?.nome || c.tipo)}</span><span>${quando(c.criado_em)}</span>${Object.entries(c.contexto || {}).filter(([, v]) => v).map(([k, v]) => `<span>${esc(k)}: ${esc(v)}</span>`).join('')}</div>
-      <p class="adm-sup-txt">${esc(c.texto).replace(/\n/g, '<br>')}</p>
-      ${c.refs.length ? `<ul class="sup-refs">${c.refs.map((r, i) => `<li><span>${r.n}. lançamento #${r.id}: <b>${CAMPOS[r.campo] || r.campo}</b>${r.novo ? ` → ${r.novo === 'oculto' ? '<i>valor oculto</i>' : esc(r.novo)}` : ''}</span>${r.aplicado_em ? `<em class="ok">${icone('check', 14)}aplicada</em>` : r.campo !== 'outro' ? `<button type="button" class="botao claro peq" data-aplicar="${i}">Aplicar</button>` : ''}</li>`).join('')}</ul>` : ''}
-      ${c.msgs.length ? `<div class="sup-msgs">${c.msgs.map(m => `<div class="sup-msg ${m.autor === 'admin' ? 'usuario' : m.autor === 'usuario' ? 'admin' : 'sistema'}"><p>${esc(m.texto).replace(/\n/g, '<br>')}</p><small>${m.autor === 'admin' ? 'Você' : m.autor === 'sistema' ? 'App' : esc(c.nome || 'Pessoa')} · ${quando(m.criado_em)}</small></div>`).join('')}</div>` : ''}
-      <div class="adm-dados"></div>
-      <textarea data-msg rows="2" placeholder="Responder"></textarea>
-      <div class="linha-acao"><select data-status aria-label="Status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === c.status ? ' selected' : ''}>${v}</option>`).join('')}</select>
-        <button type="button" class="botao peq" data-enviar>Enviar</button>
-        ${c.refs.length ? (c.acesso_ativo ? '<button type="button" class="botao claro peq" data-ver>Ver dados anexados</button>' : `<button type="button" class="botao claro peq" data-pedir>${c.acesso_pedido_em ? 'Pedir acesso de novo' : 'Pedir acesso'}</button>`) : ''}
-        <button type="button" class="botao claro peq" data-claude>Copiar pro Claude</button></div></li>`).join('')}</ul>` : '<p class="dica">Nenhum chamado.</p>'}`;
-  for (const li of el.querySelectorAll('[data-ch]')) {
-    const c = cs.find(x => x.id === Number(li.dataset.ch));
-    const url = `/api/admin/chamados/${c.id}`;
-    const fazer = async (fim, corpo, msg, metodo = 'POST') => { try { const r = await pedir(`${url}/${fim}`, metodo, corpo); if (msg) ctx.avisar(msg); return r; } catch (e) { ctx.avisar(e.message); return null; } };
-    if (c.novo) fazer('visto', {});
-    li.querySelector('[data-enviar]').onclick = async () => {
-      const t = li.querySelector('[data-msg]').value.trim(), s = li.querySelector('[data-status]').value;
-      if (t) await fazer('msg', { texto: t, status: s }, 'Resposta enviada');
-      else if (s !== c.status) await fazer('status', { status: s }, 'Status atualizado');
-      montarChamadosAdmin();
-    };
-    li.querySelectorAll('[data-aplicar]').forEach(b => b.onclick = async () => {
-      const r = c.refs[Number(b.dataset.aplicar)];
-      if (!(await confirmar({ titulo: `Aplicar a correção ${r.n}?`, corpo: `<p>Muda o lançamento #${r.id} na conta de ${esc(c.nome || c.dono)}: ${CAMPOS[r.campo]}${r.novo && r.novo !== 'oculto' ? ` → ${esc(r.novo)}` : ''}. É o que a pessoa pediu; você não vê o conteúdo.</p>`, ok: 'Aplicar' }))) return;
-      if (await fazer('aplicar', { i: Number(b.dataset.aplicar) }, 'Correção aplicada')) montarChamadosAdmin();
-    });
-    li.querySelector('[data-pedir]')?.addEventListener('click', async () => {
-      const motivo = await confirmar({ titulo: 'Pedir acesso aos dados anexados', corpo: '<p>A pessoa recebe um aviso e decide. Se permitir, você vê só os lançamentos anexados, por 24 horas, e ela vê cada vez que você abrir.</p>', ok: 'Pedir', campo: { rotulo: 'Por que precisa ver', placeholder: 'ex: conferir se a data veio errada do banco' } });
-      if (motivo && await fazer('pedir-acesso', { motivo }, 'Pedido enviado')) montarChamadosAdmin();
-    });
-    li.querySelector('[data-ver]')?.addEventListener('click', async () => {
-      const r = await fazer('dados', null, null, 'GET');
-      if (!r) return;
-      li.querySelector('.adm-dados').innerHTML = `<div class="sup-pede on"><div><b>Dados anexados</b> <small>(acesso até ${quando(r.ate)}, registrado)</small>
-        <ul class="sup-refs">${r.refs.map((x, i) => `<li><span>${i + 1}. #${x.id} ${x.lanc ? `${esc(x.lanc.descricao)} · ${dataBr(x.lanc.data)} · ${dinheiro(x.lanc.valor)} · ${esc(x.lanc.categoria)} · ${esc(x.lanc.forma)}` : 'não existe mais'}<br><small>${CAMPOS[x.campo]}${x.novo ? ` → ${esc(x.novo)}` : ''}</small></span></li>`).join('')}</ul></div></div>`;
-    });
-    li.querySelector('[data-claude]').onclick = async () => {
-      const txt = [`Chamado #${c.id} do app Finanças (${TIPOS.find(t => t.k === c.tipo)?.nome}), status ${STATUS[c.status]}`, `Conta: ${c.dono}`,
-        `Contexto: ${Object.entries(c.contexto || {}).map(([k, v]) => `${k} ${v}`).join(', ')}`, '', c.texto,
-        ...(c.refs.length ? ['', 'Correções pedidas (lançamentos só por id; o conteúdo é da pessoa):', ...c.refs.map(r => `${r.n}. lançamento #${r.id}: ${r.campo}${r.novo ? ` → ${r.novo}` : ''}${r.aplicado_em ? ' (já aplicada)' : ''}`)] : []),
-        ...(c.msgs.length ? ['', 'Conversa:', ...c.msgs.map(m => `${m.autor}: ${m.texto}`)] : []), '',
-        'Os valores e nomes reais estão escondidos como [VALOR_1], [TEXTO_1] etc. Não tente descobrir. Correção em lançamento: use o botão Aplicar do admin. Bug de código: reproduza com dados de exemplo.'].join('\n');
-      try { await navigator.clipboard.writeText(txt); ctx.avisar('Copiado'); } catch { ctx.avisar('Não deu pra copiar'); }
-    };
-  }
+  if (filtroAdm === 'vez' && !vez.length) filtroAdm = abertos.length ? 'abertos' : 'todos';
+  const lista = filtroAdm === 'vez' ? vez : filtroAdm === 'abertos' ? abertos : cs;
+  const ultima = c => { const m = [...c.msgs].reverse().find(x => x.autor !== 'sistema'); return m ? `${m.autor === 'admin' ? 'Você' : esc(c.nome || 'Pessoa')}: ${esc(m.texto)}` : esc(c.texto); };
+  el.innerHTML = `<div class="seg peq adm-filtro" role="tablist">
+      <button type="button" data-fadm="vez" class="${filtroAdm === 'vez' ? 'ativo' : ''}">Sua vez${vez.length ? ` (${vez.length})` : ''}</button>
+      <button type="button" data-fadm="abertos" class="${filtroAdm === 'abertos' ? 'ativo' : ''}">Em aberto${abertos.length ? ` (${abertos.length})` : ''}</button>
+      <button type="button" data-fadm="todos" class="${filtroAdm === 'todos' ? 'ativo' : ''}">Todos</button></div>
+    ${lista.length ? `<ul class="sup-lista">${lista.map(c => `<li><button type="button" data-ch="${c.id}">
+      <span class="sup-l1"><b>#${c.id} ${esc(c.titulo)}</b>${c.novo ? '<i class="ponto"></i>' : ''}</span>
+      <span class="sup-l2">${pill(c.status)}${c.sua_vez ? `<span class="sup-pill st-vez">sua vez · ${ha(c.atualizado_em)}</span>` : ''}<small>${esc(c.nome || c.dono)} · ${esc(TIPOS.find(t => t.k === c.tipo)?.nome || c.tipo)}${c.refs.length ? ` · ${c.refs.length} anexo${c.refs.length > 1 ? 's' : ''}` : ''}</small></span>
+      <span class="sup-l3">${ultima(c)}</span></button></li>`).join('')}</ul>`
+      : `<p class="dica">${filtroAdm === 'todos' ? 'Nenhum chamado ainda.' : 'Nada esperando você.'}</p>`}
+    <p class="dica adm-sup-nota">${icone('lock', 14)} Você vê o texto anonimizado. Os lançamentos anexados só com permissão da pessoa, e cada olhada fica registrada pra ela.</p>`;
+  el.querySelectorAll('[data-fadm]').forEach(b => b.onclick = () => { filtroAdm = b.dataset.fadm; montarChamadosAdmin(); });
+  el.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => verChamadoAdmin(Number(b.dataset.ch)));
+}
+
+function verChamadoAdmin(id) {
+  const c = chamadosAdm.find(x => x.id === id);
+  if (!c) return;
+  const url = `/api/admin/chamados/${c.id}`;
+  const fazer = async (fim, corpo, msg, metodo = 'POST') => { try { const r = await pedir(`${url}/${fim}`, metodo, corpo); if (msg) ctx.avisar(msg); return r; } catch (e) { ctx.avisar(e.message); return null; } };
+  const depois = async () => { await montarChamadosAdmin(); if (d.open) verChamadoAdmin(id); };
+  if (c.novo) { c.novo = false; fazer('visto', {}).then(montarChamadosAdmin); }
+  const ctxTxt = Object.entries(c.contexto || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');
+  const d = janela('dlg-adm-chamado', `<div class="sup-cab"><h2>#${c.id} ${esc(c.titulo)}</h2>${pill(c.status)}</div>
+    <p class="dica">${esc(c.nome || c.dono)} · ${esc(TIPOS.find(t => t.k === c.tipo)?.nome || c.tipo)} · aberto em ${quando(c.criado_em)}</p>
+    <div class="sup-det adm-texto"><p>${esc(c.texto).replace(/\n/g, '<br>')}</p>${ctxTxt ? `<small>${esc(ctxTxt)}</small>` : ''}</div>
+    ${c.refs.length ? `<ul class="sup-refs">${c.refs.map((r, i) => `<li><span>${r.n}. lançamento #${r.id}: <b>${CAMPOS[r.campo] || r.campo}</b>${r.novo ? ` → ${r.novo === 'oculto' ? '<i>valor oculto</i>' : esc(r.novo)}` : ''}</span>${r.aplicado_em ? `<em class="ok">${icone('check', 14)}aplicada</em>` : r.campo !== 'outro' ? `<button type="button" class="botao claro peq" data-aplicar="${i}">Aplicar</button>` : ''}</li>`).join('')}</ul>` : ''}
+    <div class="adm-dados"></div>
+    <div class="sup-msgs">${c.msgs.map(m => `<div class="sup-msg ${m.autor === 'admin' ? 'usuario' : m.autor === 'usuario' ? 'admin' : 'sistema'}"><p>${esc(m.texto).replace(/\n/g, '<br>')}</p><small>${m.autor === 'admin' ? 'Você' : m.autor === 'sistema' ? 'App' : esc(c.nome || 'Pessoa')} · ${quando(m.criado_em)}</small></div>`).join('') || '<p class="dica">Ainda sem conversa.</p>'}</div>
+    ${c.status !== 'fechado' ? `<div class="adm-rapidas">${RAPIDAS.map((t, i) => `<button type="button" class="hab-chip" data-rapida="${i}">${esc(t)}</button>`).join('')}</div>` : ''}
+    <textarea data-msg rows="3" placeholder="Responder"></textarea>
+    <div class="linha-acao adm-acoes"><select data-status aria-label="Status depois de enviar">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === (c.status === 'aberto' ? 'andamento' : c.status) ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <button type="button" class="botao peq" data-enviar>${icone('send', 16)}Enviar</button></div>
+    <div class="linha-acao adm-acoes">
+      ${c.refs.length ? (c.acesso_ativo ? '<button type="button" class="botao claro peq" data-ver>Ver dados anexados</button>' : `<button type="button" class="botao claro peq" data-pedir>${c.acesso_pedido_em ? 'Pedir acesso de novo' : 'Pedir acesso'}</button>`) : ''}
+      <button type="button" class="botao claro peq" data-claude>Copiar pro Claude</button></div>
+    <div class="acoes"><span class="dir"><button type="button" class="botao claro" data-fechar>Fechar</button></span></div>`, 'dlg-sup-largo');
+  if (!d.open) d.showModal();
+  d.querySelector('.sup-msgs')?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  const txt = d.querySelector('[data-msg]'), sel = d.querySelector('[data-status]');
+  d.querySelectorAll('[data-rapida]').forEach(b => b.onclick = () => {
+    const t = RAPIDAS[Number(b.dataset.rapida)];
+    txt.value = txt.value ? `${txt.value}\n${t}` : t;
+    // a resposta pronta já sugere o status certo
+    sel.value = { 0: 'andamento', 1: 'resolvido', 2: 'precisa_voce', 3: 'fechado' }[b.dataset.rapida];
+    txt.focus();
+  });
+  d.querySelector('[data-enviar]').onclick = async e => {
+    const t = txt.value.trim(), st = sel.value;
+    if (!t && st === c.status) { ctx.avisar('Escreva uma resposta ou mude o status'); return; }
+    e.currentTarget.disabled = true;
+    if (t) await fazer('msg', { texto: t, status: st }, 'Resposta enviada');
+    else await fazer('status', { status: st }, 'Status atualizado');
+    depois();
+  };
+  d.querySelectorAll('[data-aplicar]').forEach(b => b.onclick = async () => {
+    const r = c.refs[Number(b.dataset.aplicar)];
+    if (!(await confirmar({ titulo: `Aplicar a correção ${r.n}?`, corpo: `<p>Muda o lançamento #${r.id} na conta de ${esc(c.nome || c.dono)}: ${CAMPOS[r.campo]}${r.novo && r.novo !== 'oculto' ? ` → ${esc(r.novo)}` : ''}. É o que a pessoa pediu; você não vê o conteúdo.</p>`, ok: 'Aplicar' }))) return;
+    if (await fazer('aplicar', { i: Number(b.dataset.aplicar) }, 'Correção aplicada')) depois();
+  });
+  d.querySelector('[data-pedir]')?.addEventListener('click', async () => {
+    const motivo = await confirmar({ titulo: 'Pedir acesso aos dados anexados', corpo: '<p>A pessoa recebe um aviso e decide. Se permitir, você vê só os lançamentos anexados, por 24 horas, e ela vê cada vez que você abrir.</p>', ok: 'Pedir', campo: { rotulo: 'Por que precisa ver', placeholder: 'ex: conferir se a data veio errada do banco' } });
+    if (motivo && await fazer('pedir-acesso', { motivo }, 'Pedido enviado')) depois();
+  });
+  d.querySelector('[data-ver]')?.addEventListener('click', async () => {
+    const r = await fazer('dados', null, null, 'GET');
+    if (!r) return;
+    d.querySelector('.adm-dados').innerHTML = `<div class="sup-pede on"><div><b>Dados anexados</b> <small>(acesso até ${quando(r.ate)}, registrado)</small>
+      <ul class="sup-refs">${r.refs.map((x, i) => `<li><span>${i + 1}. #${x.id} ${x.lanc ? `${esc(x.lanc.descricao)} · ${dataBr(x.lanc.data)} · ${dinheiro(x.lanc.valor)} · ${esc(x.lanc.categoria)} · ${esc(x.lanc.forma)}` : 'não existe mais'}<br><small>${CAMPOS[x.campo]}${x.novo ? ` → ${esc(x.novo)}` : ''}</small></span></li>`).join('')}</ul></div></div>`;
+  });
+  d.querySelector('[data-claude]').onclick = async () => {
+    const texto = [`Chamado #${c.id} do app Finanças (${TIPOS.find(t => t.k === c.tipo)?.nome}), status ${STATUS[c.status]}`, `Conta: ${c.dono}`,
+      `Contexto: ${Object.entries(c.contexto || {}).map(([k, v]) => `${k} ${v}`).join(', ')}`, '', c.texto,
+      ...(c.refs.length ? ['', 'Correções pedidas (lançamentos só por id; o conteúdo é da pessoa):', ...c.refs.map(r => `${r.n}. lançamento #${r.id}: ${r.campo}${r.novo ? ` → ${r.novo}` : ''}${r.aplicado_em ? ' (já aplicada)' : ''}`)] : []),
+      ...(c.msgs.length ? ['', 'Conversa:', ...c.msgs.map(m => `${m.autor}: ${m.texto}`)] : []), '',
+      'Os valores e nomes reais estão escondidos como [VALOR_1], [TEXTO_1] etc. Não tente descobrir. Correção em lançamento: use o botão Aplicar do admin. Bug de código: reproduza com dados de exemplo.'].join('\n');
+    try { await navigator.clipboard.writeText(texto); ctx.avisar('Copiado'); } catch { ctx.avisar('Não deu pra copiar'); }
+  };
 }

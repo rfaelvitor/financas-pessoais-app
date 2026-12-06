@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lerAjustesFixas, montarFixas, aplicarMudanca, naoLancarNoMes } from '../public/fixas-base.js';
+import { lerAjustesFixas, montarFixas, aplicarMudanca, naoLancarNoMes, situacaoDoMes } from '../public/fixas-base.js';
 
 const lanc = (id, data, descricao, valor) => ({ id, data, descricao, valor, categoria: 'Moradia', forma: 'Débito' });
 
@@ -46,4 +46,20 @@ test('sugere assinatura que se repete e avisa da fixa que sumiu', async () => {
   aplicarMudanca({}, aj, { acao: 'manter', nome: 'Academia' }, '2026-12');
   const r2 = sugerirFixas(L, itens, aj, '2026-12-06');
   assert.equal(r2.novas.length + r2.sumidas.length, 0);
+});
+
+test('conta que varia usa a média dos últimos 3 meses e desconta o que já foi', () => {
+  const aj = lerAjustesFixas({});
+  aplicarMudanca({}, aj, { acao: 'variavel', nome: 'gasolina' }, '2026-12');
+  const l = (data, valor, id) => ({ id, data, valor, descricao: 'gasolina - fixo', categoria: 'Transporte', forma: 'Crédito' });
+  const lancamentos = [l('2026-09-10', 100, 1), l('2026-09-25', 50, 2), l('2026-10-05', 90, 3), l('2026-10-20', 30, 4), l('2026-11-09', 60, 5), l('2026-11-21', 90, 6), l('2026-12-02', 40, 7)];
+  const itens = montarFixas({ aj, lancamentos });
+  const [g] = situacaoDoMes(itens, '2026-12', '2026-12-06');
+  assert.equal(g.variavel, true);
+  assert.equal(g.media, 140);
+  assert.equal(g.gasto, 40);
+  assert.equal(g.valor, 100);
+  assert.equal(g.status, 'falta');
+  aplicarMudanca({}, aj, { acao: 'variavel', nome: 'gasolina', ligar: false }, '2026-12');
+  assert.equal(montarFixas({ aj, lancamentos })[0].variavel, false);
 });

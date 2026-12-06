@@ -24,14 +24,15 @@ export async function registrarIa(env, modelo, r, mensagens = [], extra = 0) {
     const sai = Number(r?.usage?.completion_tokens) || Math.ceil(textoDaIa(r).length / 3.5);
     const [pi, po] = NEURONS[chave] || [30000, 70000];
     const neurons = Math.round((ent * pi + sai * po) / 1e6 * 100) + Math.round(extra * 100);   // em centésimos de neuron
-    const dia = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    // a cota da Cloudflare vira à meia-noite UTC (21h de Brasília), então o dia aqui é o de UTC
+    const dia = new Date().toISOString().slice(0, 10);
     const up = (tipo, n) => env.DB.prepare('INSERT INTO uso (dono, dia, tipo, n) VALUES (?, ?, ?, ?) ON CONFLICT (dono, dia, tipo) DO UPDATE SET n = n + excluded.n').bind('_ia', dia, tipo, n);
     await env.DB.batch([up('neurons_c', neurons), up(`chamadas:${modelo.split('/').pop()}`, 1)]);
   } catch (e) { console.log('registrar ia', e.message); }
 }
 export async function registrarCotaIa(env) {
   if (!env.DB) return;
-  const dia = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const dia = new Date().toISOString().slice(0, 10);
   try { await env.DB.prepare("INSERT INTO uso (dono, dia, tipo, n) VALUES ('_ia', ?, 'cota', 1) ON CONFLICT (dono, dia, tipo) DO UPDATE SET n = n + 1").bind(dia).run(); } catch { /* sem tabela */ }
 }
 

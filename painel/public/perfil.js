@@ -74,7 +74,7 @@ export async function montarBancos() {
   } else {
     const u = b.ultima;
     const status = lendo || u?.rodando ? 'Lendo seus bancos agora. Pode levar até um minuto…'
-      : !u ? 'Ainda não leu. Toque em "Ler agora" (depois disso, o app lê sozinho a cada 2 horas)'
+      : !u ? 'Ainda não leu. Toque em "Ler agora" (depois disso, o app lê sozinho várias vezes por dia)'
         : u.status === 'ok' ? `Última leitura em ${quando(u.quando)}` : `A última leitura falhou${u.motivo ? `: ${esc(u.motivo)}` : ''}`;
     el.innerHTML = `<ul class="bancos-lista">${b.itens.map(i => `<li data-item="${esc(i.id)}">${icone('building-bank', 16)}<span class="bl-nome">${i.nome ? esc(i.nome) : '<i>Sem nome</i>'}<small>${esc(i.id.slice(0, 8))}…</small></span>
         <button type="button" class="ic-btn" data-renomear aria-label="Dar nome">${icone('pencil', 16)}</button></li>`).join('')}</ul>
@@ -478,8 +478,8 @@ export function abrirBoasVindas(inicio) {
 
   function habitos() {
     corpo.innerHTML = `<div class="bv-ic">${icone('list-check', 28)}</div>
-      <h2>Ensine o app sobre você</h2>
-      <p class="dica">O extrato do banco é cheio de códigos. Diga como aparecem os lugares e as pessoas que você mais paga, e o app acerta sozinho em vez de chutar. Não precisa preencher tudo: dá pra completar depois em Ajustes → Dinheiro.</p>
+      <h2>Seus hábitos</h2>
+      <p class="dica">O app aprende com o uso: cada correção sua vira regra, e salário e contas fixas aparecem aqui sozinhos. Se quiser adiantar, preencha o que já sabe. Nada aqui é obrigatório.</p>
       <div class="hab-corpo"></div>`;
     const ed = montarHabitos(corpo.querySelector('.hab-corpo'));
     bSeguir.onclick = async () => {
@@ -497,7 +497,7 @@ export function abrirBoasVindas(inicio) {
         ${item(feito.voce, 'Seu perfil')}
         ${item(feito.casal || conta.info?.parceiro, 'Conta de casal', feito.casal || conta.info?.parceiro ? '' : 'Dá pra ligar depois em Ajustes → Conta')}
         ${item(feito.historico, 'Histórico importado', feito.historico ? '' : 'Ajustes → Conta → Importar planilha')}
-        ${item(feito.bancos, 'Bancos conectados', feito.bancos ? 'A leitura acontece sozinha a cada 2 horas' : 'Ajustes → Conta → Seus bancos')}
+        ${item(feito.bancos, 'Bancos conectados', feito.bancos ? 'O app lê sozinho várias vezes por dia' : 'Ajustes → Conta → Seus bancos')}
         ${item(feito.dinheiro, 'Dinheiro guardado', feito.dinheiro ? '' : 'Ajustes → Dinheiro')}
         ${item(feito.habitos, 'Seus hábitos', feito.habitos ? '' : 'Ajustes → Dinheiro → Seus hábitos')}
       </ul>
@@ -521,12 +521,12 @@ const FORMAS = ['Débito', 'Crédito', 'Pix', 'Boleto'];
 // editor dentro de qualquer elemento (passo das boas-vindas ou janela dos Ajustes); salvar() devolve true se gravou
 export function montarHabitos(el) {
   const cats = ctx.categorias();
-  const st = { lugares: [], pessoas: [], fixos: [], salario: null, titular: [], carregado: false };
+  const st = { lugares: [], pessoas: [], fixos: [], salario: null, titular: [], aprendido: null, salEditar: false, abertas: {}, carregado: false };
   const opt = (lista, sel) => [...new Set([...(sel ? [sel] : []), ...lista])].map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
   const linhaLP = (tipo, x, i) => `<li data-tipo="${tipo}" data-i="${i}">
       <input data-k="texto" value="${esc(x.texto)}" placeholder="${tipo === 'pessoas' ? 'nome como aparece no Pix' : 'como aparece no extrato (vírgula separa)'}" aria-label="Texto no extrato">
       <select data-k="categoria" aria-label="Categoria">${opt(cats, x.categoria || (tipo === 'pessoas' ? 'Outros' : ''))}</select>
-      <input data-k="descricao" value="${esc(x.descricao)}" placeholder="${tipo === 'pessoas' ? 'ex: aluguel, dividir com a Bia' : 'ex: mercado, posto'}" aria-label="Como chamar">
+      <input data-k="descricao" value="${esc(x.descricao)}" placeholder="${tipo === 'pessoas' ? 'ex: aluguel, dividir com rafa' : 'ex: mercado, posto'}" aria-label="Como chamar">
       <button type="button" class="ic-btn" data-tirar aria-label="Tirar">${icone('x', 16)}</button>
       ${x.pergunta ? '<small class="hab-obs">o app pergunta o que foi</small>' : ''}</li>`;
   const linhaF = (x, i) => `<li data-tipo="fixos" data-i="${i}">
@@ -557,35 +557,50 @@ export function montarHabitos(el) {
     const chips = tipo => sugestoes[tipo].filter(t => !ja(tipo).some(j => j && t.toUpperCase().includes(j))).slice(0, 12)
       .map(t => `<button type="button" class="hab-chip" data-sug="${tipo}" data-t="${esc(t)}">${icone('plus', 14)}${esc(t)}</button>`).join('');
     const ch = { lugares: chips('lugares'), pessoas: chips('pessoas') };
-    const sl = st.salario || {};
+    // listas grandes ficam recolhidas: a tela mostra o resumo e abre quando a pessoa quer mexer
+    const lista = (tipo, linhas, nome, cls = '') => {
+      const ul = `<ul class="hab-lista ${cls}">${linhas}</ul>`;
+      return st[tipo].length > 3 ? `<details class="hab-mais" data-lista="${tipo}"${st.abertas[tipo] ? ' open' : ''}><summary>Ver ${st[tipo].length} ${nome}</summary>${ul}</details>` : ul;
+    };
+    const apr = st.aprendido || {}, salAp = !st.salario && !st.salEditar ? apr.salario : null;
+    const sl = st.salario || (st.salEditar && apr.salario ? { valor: apr.salario.valor, descricao: apr.salario.descricao } : {});
+    const sabe = [
+      salAp && `Salário de <b>${ctx.moeda(salAp.valor)}</b>, visto em ${salAp.meses} ${salAp.meses === 1 ? 'mês' : 'meses'}`,
+      apr.correcoes?.n && `<b>${apr.correcoes.n}</b> ${apr.correcoes.n === 1 ? 'lugar ou pessoa aprendido' : 'lugares e pessoas aprendidos'} com as suas correções`,
+      st.fixos.length && `<b>${st.fixos.length}</b> ${st.fixos.length === 1 ? 'conta fixa' : 'contas fixas'}`,
+    ].filter(Boolean);
     el.innerHTML = `
+      ${sabe.length ? `<section class="hab-sabe"><h3>${icone('sparkles', 18)}O que o app já sabe</h3><ul>${sabe.map(t => `<li>${icone('check', 15)}<span>${t}</span></li>`).join('')}</ul>
+        ${apr.correcoes?.exemplos?.length ? `<details class="hab-apr"><summary>Ver o que aprendeu</summary><ul>${apr.correcoes.exemplos.map(x => `<li><code>${esc(x.texto)}</code><span>${esc(x.descricao || x.categoria)} · ${esc(x.categoria)}</span></li>`).join('')}</ul>${apr.correcoes.n > apr.correcoes.exemplos.length ? `<p class="dica">e mais ${apr.correcoes.n - apr.correcoes.exemplos.length}</p>` : ''}</details>` : ''}</section>` : ''}
       <section class="hab-sec"><h3>${icone('cash', 18)}Seu salário</h3>
-        <p class="dica">Muita empresa paga no seu próprio nome, e aí parece transferência entre contas suas. Diga como aparece e o valor aproximado que o app lança como salário no dia 1.</p>
+        ${salAp ? `<p class="hab-ok">${icone('check', 16)}<span>O app já reconhece sozinho pelos seus lançamentos.</span><button type="button" class="botao claro peq" data-sal-editar>Ajustar</button></p>` : `<p class="dica">Só precisa se a empresa paga no seu nome e parece transferência.</p>
         <div class="hab-sal" data-sal>
-          <input data-s="texto" value="${esc(sl.texto || '')}" placeholder="como aparece (empresa ou seu nome)" aria-label="Como aparece">
-          <input data-s="valor" inputmode="decimal" value="${sl.valor ? String(sl.valor).replace('.', ',') : ''}" placeholder="valor aproximado" aria-label="Valor">
-          <input data-s="ate_dia" inputmode="numeric" value="${sl.ate_dia || ''}" placeholder="cai até o dia" aria-label="Até o dia">
-          <input data-s="descricao" value="${esc(sl.descricao || '')}" placeholder="como chamar (ex: salário becomex)" aria-label="Descrição"></div></section>
+          <input data-s="texto" value="${esc(sl.texto || '')}" placeholder="como aparece no extrato" aria-label="Como aparece">
+          <input data-s="valor" inputmode="decimal" value="${sl.valor ? String(sl.valor).replace('.', ',') : ''}" placeholder="valor" aria-label="Valor">
+          <input data-s="ate_dia" inputmode="numeric" value="${sl.ate_dia || ''}" placeholder="até o dia" aria-label="Até o dia">
+          <input data-s="descricao" value="${esc(sl.descricao || '')}" placeholder="nome (ex: salário)" aria-label="Descrição"></div>`}</section>
       <section class="hab-sec"><h3>${icone('building-store', 18)}Lugares onde você mais gasta</h3>
-        <p class="dica">Um pedaço do nome como vem no extrato ou no cartão (ex: GIASSI, POSTO, TREVISOL). Vários jeitos de escrever o mesmo lugar? Separe com vírgula.</p>
-        ${ch.lugares ? `<p class="dica hab-sug-t">Do seu extrato, pra revisar:</p><div class="hab-chips">${ch.lugares}</div>` : ''}
-        <ul class="hab-lista">${st.lugares.map((x, i) => linhaLP('lugares', x, i)).join('')}</ul>
+        <p class="dica">Um pedaço do nome como vem no extrato (ex: GIASSI, POSTO). Vários jeitos? Separe com vírgula.</p>
+        ${ch.lugares ? `<p class="dica hab-sug-t">Do seu extrato, ainda sem regra:</p><div class="hab-chips">${ch.lugares}</div>` : ''}
+        ${lista('lugares', st.lugares.map((x, i) => linhaLP('lugares', x, i)).join(''), 'lugares')}
         <button type="button" class="botao claro peq" data-mais="lugares">${icone('plus', 16)}Lugar</button></section>
       <section class="hab-sec"><h3>${icone('users', 18)}Pessoas pra quem você faz Pix</h3>
-        <p class="dica">Quem você paga sempre: diarista, aluguel, dividir conta, ajuda em casa...</p>
+        <p class="dica">Quem você paga sempre: diarista, aluguel, dividir conta.</p>
         ${ch.pessoas ? `<div class="hab-chips">${ch.pessoas}</div>` : ''}
-        <ul class="hab-lista">${st.pessoas.map((x, i) => linhaLP('pessoas', x, i)).join('')}</ul>
+        ${lista('pessoas', st.pessoas.map((x, i) => linhaLP('pessoas', x, i)).join(''), 'pessoas')}
         <button type="button" class="botao claro peq" data-mais="pessoas">${icone('plus', 16)}Pessoa</button></section>
       <section class="hab-sec"><h3>${icone('calendar-due', 18)}Contas fixas todo mês</h3>
-        <p class="dica">Aluguel, internet, celular, academia, streaming. O app lança no dia 1 e não conta de novo quando o banco cobrar. Se divide a conta, ponha só a sua parte.</p>
-        <ul class="hab-lista hab-fixos">${st.fixos.map(linhaF).join('')}</ul>
+        <p class="dica">O app sugere sozinho o que se repete todo mês. Se divide a conta, ponha só a sua parte.</p>
+        ${lista('fixos', st.fixos.map(linhaF).join(''), 'contas fixas', 'hab-fixos')}
         <button type="button" class="botao claro peq" data-mais="fixos">${icone('plus', 16)}Conta fixa</button></section>
       <section class="hab-sec"><h3>${icone('id', 18)}Outros nomes seus no banco</h3>
-        <p class="dica">Conta como MEI, nome abreviado ou outro jeito de escrever seu nome (separe com vírgula). Transferência entre contas suas não conta como gasto.</p>
+        <p class="dica">MEI ou nome abreviado. Transferência entre contas suas não conta como gasto.</p>
         <input data-titular value="${esc(st.titular.join(', '))}" placeholder="ex: MARIA S SILVA, MARIA DOCES MEI"></section>`;
-    el.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { ler(); const t = b.dataset.mais; st[t].push(t === 'fixos' ? { nome: '', valor: '', texto: '' } : { texto: '', categoria: '', descricao: '' }); desenhar(); el.querySelector(`li[data-tipo="${t}"]:last-of-type input`)?.focus(); });
+    el.querySelector('[data-sal-editar]')?.addEventListener('click', () => { ler(); st.salEditar = true; desenhar(); el.querySelector('[data-s="texto"]')?.focus(); });
+    el.querySelectorAll('[data-lista]').forEach(dt => dt.addEventListener('toggle', () => { st.abertas[dt.dataset.lista] = dt.open; }));
+    el.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { ler(); const t = b.dataset.mais; st.abertas[t] = true; st[t].push(t === 'fixos' ? { nome: '', valor: '', texto: '' } : { texto: '', categoria: '', descricao: '' }); desenhar(); el.querySelector(`li[data-tipo="${t}"]:last-of-type input`)?.focus(); });
     el.querySelectorAll('[data-tirar]').forEach(b => b.onclick = () => { ler(); const li = b.closest('li'); st[li.dataset.tipo].splice(Number(li.dataset.i), 1); desenhar(); });
-    el.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => { ler(); st[b.dataset.sug].push({ texto: b.dataset.t, categoria: b.dataset.sug === 'pessoas' ? 'Outros' : '', descricao: '' }); desenhar(); el.querySelector(`li[data-tipo="${b.dataset.sug}"]:last-of-type [data-k="descricao"]`)?.focus(); });
+    el.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => { ler(); st.abertas[b.dataset.sug] = true; st[b.dataset.sug].push({ texto: b.dataset.t, categoria: b.dataset.sug === 'pessoas' ? 'Outros' : '', descricao: '' }); desenhar(); el.querySelector(`li[data-tipo="${b.dataset.sug}"]:last-of-type [data-k="descricao"]`)?.focus(); });
   };
   (async () => {
     try {
@@ -613,7 +628,7 @@ export function montarHabitos(el) {
 }
 
 export function abrirHabitos() {
-  const d = janela('dlg-habitos', `<h2>Seus hábitos</h2><div class="hab-corpo"></div>
+  const d = janela('dlg-habitos', `<h2>Seus hábitos</h2><p class="dica">O app aprende com o uso. Aqui você adianta ou corrige o que quiser.</p><div class="hab-corpo"></div>
     <div class="acoes"><span class="dir"><button type="button" class="botao claro" data-fechar>Cancelar</button><button type="button" class="botao" data-salvar>Salvar</button></span></div>`);
   d.classList.add('dlg-sup-largo');
   const ed = montarHabitos(d.querySelector('.hab-corpo'));
@@ -631,20 +646,21 @@ export function montarListas(el) {
   try { cb = typeof cfg.cashback_formas === 'string' ? JSON.parse(cfg.cashback_formas) : (cfg.cashback_formas || { 'InfinitePay Crédito': 1.5 }); } catch { cb = {}; }
   const st = {
     despesas: (P.despesas || cfg.lista_despesas || []).map(n => ({ orig: n, nome: n })),
-    entradas: (cfg.lista_entradas?.length ? cfg.lista_entradas : ['Freela', 'Renda extra', 'Reembolso']).map(n => ({ orig: n, nome: n })),
+    // as listas já vêm do servidor com o que a pessoa usa de verdade (planilha, banco e lançamentos)
+    entradas: (cfg.lista_entradas || []).map(n => ({ orig: n, nome: n })),
     formas: (P.formas || cfg.lista_formas || []).map(n => ({ orig: n, nome: n, cb: cb[n] ?? '' })),
   };
   const linha = (tipo, x, i) => `<li data-tipo="${tipo}" data-i="${i}"><input data-k="nome" value="${esc(x.nome)}" maxlength="50" aria-label="Nome">
     ${tipo === 'formas' ? `<span class="lst-cb"><input data-k="cb" inputmode="decimal" value="${esc(String(x.cb ?? '').replace('.', ','))}" placeholder="0" aria-label="Cashback em %"><small>% cashback</small></span>` : ''}
     <button type="button" class="ic-btn peq" data-subir title="Subir" aria-label="Subir"${i ? '' : ' disabled'}>${icone('arrow-up', 15)}</button>
     <button type="button" class="ic-btn peq" data-tirar title="Tirar" aria-label="Tirar">${icone('trash', 15)}</button></li>`;
-  const bloco = (tipo, titulo, dica) => `<section class="lst-bloco"><h3>${titulo}</h3><p class="dica">${dica}</p>
+  const bloco = (tipo, titulo, dica, antes = '') => `<section class="lst-bloco"><h3>${titulo}</h3><p class="dica">${dica}</p>${antes}
     <ul class="lst">${st[tipo].map((x, i) => linha(tipo, x, i)).join('')}</ul>
     <button type="button" class="botao claro peq" data-mais="${tipo}">${icone('plus', 15)} Adicionar</button></section>`;
   const ler = () => el.querySelectorAll('li[data-tipo]').forEach(li => { const x = st[li.dataset.tipo][Number(li.dataset.i)]; x.nome = li.querySelector('[data-k=nome]').value.trim(); const c = li.querySelector('[data-k=cb]'); if (c) x.cb = c.value.trim(); });
   const desenhar = () => {
     el.innerHTML = bloco('despesas', 'Categorias de gasto', 'É assim que o painel separa os gastos. Renomear muda também os lançamentos antigos e as regras.')
-      + bloco('entradas', 'Categorias de entrada', 'Salário, Investimento, Resgate e Rendimentos são do app e sempre existem.')
+      + bloco('entradas', 'Categorias de entrada', 'As do app sempre existem. Abaixo, as suas.', `<div class="lst-fixas">${['Salário', 'Investimento', 'Resgate', 'Rendimentos'].map(n => `<span>${icone('lock', 13)}${n}</span>`).join('')}</div>`)
       + bloco('formas', 'Formas de pagamento', 'Com cashback, o app calcula o quanto volta em cada compra feita com ela.');
     el.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { ler(); st[b.dataset.mais].push({ orig: null, nome: '', cb: '' }); desenhar(); el.querySelector(`li[data-tipo="${b.dataset.mais}"]:last-of-type input`)?.focus(); });
     el.querySelectorAll('[data-tirar]').forEach(b => b.onclick = () => { ler(); const li = b.closest('li'); st[li.dataset.tipo].splice(Number(li.dataset.i), 1); desenhar(); });
@@ -711,12 +727,16 @@ export async function montarAdmin() {
   const lim = { chat: 80, audio: 20 };
   let ia = null;
   try { ia = await pedir('/api/admin/ia'); } catch { ia = null; }
-  const hojeIa = ia?.dias?.find(d => d.dia === new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)) || { neurons: 0, chamadas: 0, cota: 0, modelos: {} };
-  const pctIa = ia ? Math.min(100, Math.round(hojeIa.neurons / ia.cota * 100)) : 0;
-  const cartaoIa = ia ? `<div class="adm-ia"><div class="adm-ia-topo"><b>IA grátis hoje</b><span>${pctIa}% da cota${hojeIa.cota ? ' · <span class="erro-txt">acabou hoje</span>' : ''}</span></div>
+  // a cota vira à meia-noite UTC (21h de Brasília): "hoje" é o dia de UTC
+  const hojeIa = ia?.dias?.find(d => d.dia === new Date().toISOString().slice(0, 10)) || { neurons: 0, chamadas: 0, cota: 0, modelos: {}, real: null };
+  const gasto = d => Math.max(d.neurons || 0, d.real || 0);
+  const pctIa = ia ? Math.min(100, Math.round(gasto(hojeIa) / ia.cota * 100)) : 0;
+  const acabou = hojeIa.cota || gasto(hojeIa) >= (ia?.cota || 1e9);
+  const fonte = hojeIa.real != null && hojeIa.real >= hojeIa.neurons ? `medido pela Cloudflare${hojeIa.medido_em ? ` às ${new Date(hojeIa.medido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}` : 'estimativa do app';
+  const cartaoIa = ia ? `<div class="adm-ia"><div class="adm-ia-topo"><b>IA grátis desde as 21h</b><span>${pctIa}% da cota${acabou ? ' · <span class="erro-txt">acabou</span>' : ''}</span></div>
       <span class="adm-ia-barra"><i style="width:${pctIa}%"></i></span>
-      <small>${hojeIa.chamadas} ${hojeIa.chamadas === 1 ? 'chamada' : 'chamadas'} · ~${hojeIa.neurons.toLocaleString('pt-BR')} de ${ia.cota.toLocaleString('pt-BR')} neurons (estimativa; volta às 21h)${Object.keys(hojeIa.modelos).length ? ` · ${Object.entries(hojeIa.modelos).map(([k, n]) => `${esc(k)} ${n}`).join(', ')}` : ''}</small>
-      ${ia.dias.length > 1 ? `<small>Últimos dias: ${ia.dias.slice(1, 8).map(d => `${d.dia.slice(8)}/${d.dia.slice(5, 7)} ${Math.round(d.neurons / ia.cota * 100)}%${d.cota ? '!' : ''}`).join(' · ')}</small>` : ''}</div>` : '';
+      <small>~${gasto(hojeIa).toLocaleString('pt-BR')} de ${ia.cota.toLocaleString('pt-BR')} neurons (${fonte}) · ${hojeIa.chamadas} ${hojeIa.chamadas === 1 ? 'chamada' : 'chamadas'} do app${Object.keys(hojeIa.modelos).length ? `: ${Object.entries(hojeIa.modelos).map(([k, n]) => `${esc(k)} ${n}`).join(', ')}` : ''}. Volta às 21h.</small>
+      ${ia.dias.filter(d => d !== hojeIa).length ? `<small>Dias anteriores: ${ia.dias.filter(d => d !== hojeIa).slice(0, 7).map(d => `${d.dia.slice(8)}/${d.dia.slice(5, 7)} ${Math.min(100, Math.round(gasto(d) / ia.cota * 100))}%`).join(' · ')}</small>` : ''}</div>` : '';
   el.innerHTML = `${cartaoIa}<p class="dica">${us.length} ${us.length === 1 ? 'conta' : 'contas'}, ${ativos} usaram nos últimos 7 dias. Toda mudança no código chega pra todo mundo; ajustes de uma pessoa só ficam em "Ajustar".</p>
     <ul class="adm-lista">${us.map(u => {
       const leu = u.leitura ? (u.leitura.status === 'ok' ? `leu ${quando(u.leitura.quando)}` : `<span class="erro-txt">leitura ${esc(u.leitura.status)}</span>`) : 'sem leitura';

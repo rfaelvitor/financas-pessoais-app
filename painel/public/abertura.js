@@ -7,56 +7,6 @@
   }).join('');
 
   const CENAS = {
-    porquinho: {
-      nome: 'Porquinho', frase: 'Contando as moedinhas…',
-      svg: `<svg viewBox="0 0 200 160" class="ab ab-porco" aria-hidden="true">
-        <defs>
-          <radialGradient id="pg-corpo" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ffd3d6"/><stop offset=".6" stop-color="#f4a9b0"/><stop offset="1" stop-color="#d9838c"/></radialGradient>
-          <linearGradient id="pg-moeda" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffd24a"/><stop offset="1" stop-color="#e0a419"/></linearGradient>
-        </defs>
-        <g class="ceu">${brilhos(9)}</g>
-        <ellipse class="sombra" cx="100" cy="146" rx="46" ry="6"/>
-        <g class="moedas">
-          ${[0, 1, 2].map(i => `<g class="moeda m${i}"><g class="gira"><circle cx="100" cy="12" r="10" fill="url(#pg-moeda)" stroke="#c98a10" stroke-width="1.5"/><circle cx="100" cy="12" r="6.5" fill="none" stroke="#c98a10" stroke-width="1" opacity=".6"/><text x="100" y="15.5">$</text></g></g>`).join('')}
-        </g>
-        <g class="faisca"><path d="M100 52 l2 -8 l2 8 l8 2 l-8 2 l-2 8 l-2 -8 l-8 -2 z"/></g>
-        <g class="porco">
-          <path class="rabo" d="M52 96 q-14 -4 -12 -14 q2 -8 10 -4 q6 4 -2 8" fill="none"/>
-          <rect class="perna p1" x="68" y="122" width="13" height="20" rx="6"/>
-          <rect class="perna p2" x="114" y="122" width="13" height="20" rx="6"/>
-          <ellipse cx="100" cy="98" rx="50" ry="36" fill="url(#pg-corpo)"/>
-          <ellipse cx="88" cy="80" rx="22" ry="10" fill="#fff" opacity=".22"/>
-          <path d="M76 66 l-8 -18 l20 10 z" fill="#e8949c"/><path d="M118 62 l10 -17 l5 20 z" fill="#e8949c"/>
-          <rect x="88" y="62" width="24" height="5" rx="2.5" fill="#7a3a46"/>
-          <ellipse cx="147" cy="100" rx="13" ry="11" fill="#eb9aa3" stroke="#d27c86" stroke-width="1.5"/>
-          <ellipse cx="143" cy="99" rx="2.2" ry="3" fill="#7a3a46"/><ellipse cx="151" cy="99" rx="2.2" ry="3" fill="#7a3a46"/>
-          <g class="olho"><circle cx="126" cy="86" r="4.2" fill="#3a1f2b"/><circle cx="127.4" cy="84.6" r="1.3" fill="#fff"/></g>
-          <ellipse cx="128" cy="104" rx="7" ry="4" fill="#ff8a96" opacity=".45"/>
-          <path d="M116 112 q8 6 16 0" fill="none" stroke="#7a3a46" stroke-width="2" stroke-linecap="round"/>
-        </g>
-      </svg>`,
-    },
-    nota: {
-      nome: 'Nota correndo', frase: 'Organizando a papelada…',
-      svg: `<svg viewBox="0 0 200 160" class="ab ab-nota" aria-hidden="true">
-        <g class="chao"><path d="M10 146 h40 M70 146 h26 M120 146 h50 M182 146 h14"/></g>
-        <g class="poeira"><circle cx="58" cy="140" r="5"/><circle cx="46" cy="136" r="4"/><circle cx="36" cy="141" r="3"/></g>
-        <g class="corredor">
-          <path class="braco bt" d="M74 70 q-14 8 -20 22" fill="none"/>
-          <path class="perna pe" d="M88 118 l-10 18 l-9 2" fill="none"/>
-          <path class="perna pd" d="M108 118 l10 18 l9 2" fill="none"/>
-          <path class="papel" d="M70 24 h60 v96 l-6 -5 l-6 5 l-6 -5 l-6 5 l-6 -5 l-6 5 l-6 -5 l-6 5 l-6 -5 l-6 5 z"/>
-          <path d="M70 24 h60 v8 h-60 z" fill="#e3e6ff"/>
-          <g class="rosto"><circle cx="90" cy="44" r="3.2"/><circle cx="110" cy="44" r="3.2"/><path d="M93 52 q7 6 14 0" fill="none" stroke-width="2.2" stroke-linecap="round"/></g>
-          <rect class="linha l1" x="80" y="62" width="40" height="4" rx="2"/>
-          <rect class="linha l2" x="80" y="72" width="28" height="4" rx="2"/>
-          <rect class="linha l3" x="80" y="82" width="34" height="4" rx="2"/>
-          <rect class="linha total" x="80" y="96" width="40" height="7" rx="3.5"/>
-          <path class="suor" d="M134 34 q4 6 0 9 q-4 -3 0 -9z"/>
-          <path class="braco bf" d="M126 70 q14 8 18 22" fill="none"/>
-        </g>
-      </svg>`,
-    },
     moeda: {
       nome: 'Moeda no Pix', frase: 'Fazendo um Pix pros seus dados…',
       svg: `<svg viewBox="0 0 200 160" class="ab ab-moeda" aria-hidden="true">
@@ -164,10 +114,10 @@
     ['bau', 'Baú do tesouro', 'Abrindo o baú do tesouro…', 'Qrious Studio'],
     ['carteira-cheia', 'Carteira cheia', 'Arrumando a carteira…', 'Mohamed Metwally'],
     ['carteira-voadora', 'Carteira voadora', 'Chamando a carteira de volta…', 'Bayu Febrianto'],
-    ['grafico-subindo', 'Gráfico subindo', 'Subindo os gráficos…', 'Rishabh'],
   ];
   for (const [k, nome, frase, autor] of LOTTIE) CENAS[`l-${k}`] = { nome, frase, autor, lottie: `/animacoes/${k}.json` };
   window.CENAS_ABERTURA = CENAS;
+  window.ABERTURA_PADRAO = 'l-cofrinho-rosa';
 
   // o player só é baixado quando alguma animação da LottieFiles vai aparecer
   let player = null;
@@ -192,27 +142,15 @@
   let n = 0;
   window.svgAbertura = nome => {
     if (CENAS[nome]?.lottie) return `<div class="ab ab-lottie" data-lottie="${nome}"></div>`;
-    const k = `-${++n}`; return (CENAS[nome] || CENAS.porquinho).svg.replace(/id="([\w-]+)"/g, `id="$1${k}"`).replace(/url\(#([\w-]+)\)/g, `url(#$1${k})`); };
+    const k = `-${++n}`; return (CENAS[nome] || CENAS[PADRAO]).svg.replace(/id="([\w-]+)"/g, `id="$1${k}"`).replace(/url\(#([\w-]+)\)/g, `url(#$1${k})`); };
 
-  let escolha = 'porquinho', marcadas = null, calmo = false;
+  // quem ainda não escolheu (e quem não entrou) vê todas se revezando; o cofrinho rosa é a reserva
+  const PADRAO = 'l-cofrinho-rosa';
+  let escolha = 'sortear', marcadas = null, calmo = false;
   let cor = null;
   document.documentElement.dataset.estilo = 'sobrio';
-  try { const ui = JSON.parse(localStorage.getItem('painel') || '{}').ui || {}; escolha = ui.abertura || 'porquinho'; marcadas = ui.aberturas; calmo = !!ui.reduzirAnimacoes; cor = ui.destaque; if (ui.estilo !== 'atual') { document.documentElement.dataset.estilo = 'sobrio'; cor = 'laranja'; } else delete document.documentElement.dataset.estilo; } catch { /* modo privado */ }
-  // temas: cada um troca fundo, cartões, textos e destaque. Contraste conferido em todos (texto fraco >= 4,5:1 no cartão)
-  const TEMAS = {
-    amarelo: { nome: 'Noite', bg: '#0b1033', sup: '#141a47', sup2: '#1c2358', sup3: '#252d6a', t: '#eef0fb', t2: '#a9aed4', t3: '#7d84b3', ac: '#ffd966' },
-    menta: { nome: 'Floresta', bg: '#08170f', sup: '#0f2419', sup2: '#163122', sup3: '#1e3f2d', t: '#ecf6ef', t2: '#a6c9b4', t3: '#7fa48e', ac: '#5ee0b6' },
-    azul: { nome: 'Oceano', bg: '#06141f', sup: '#0b2030', sup2: '#112b3f', sup3: '#18374f', t: '#eaf4fa', t2: '#a2c2d6', t3: '#7b9db3', ac: '#7cc4ff' },
-    rosa: { nome: 'Ameixa', bg: '#1a0a16', sup: '#271121', sup2: '#33182d', sup3: '#41203a', t: '#f8edf4', t2: '#d3a9c3', t3: '#ab849b', ac: '#ff9fc0' },
-    lilas: { nome: 'Violeta', bg: '#100b24', sup: '#1a1336', sup2: '#231b46', sup3: '#2e2457', t: '#f0ecfb', t2: '#b9aedb', t3: '#9388b8', ac: '#b9a0ff' },
-    laranja: { nome: 'Grafite', bg: '#121110', sup: '#1c1b19', sup2: '#262421', sup3: '#312e2a', t: '#f5f2ee', t2: '#c4bbb1', t3: '#9b9389', ac: '#ffb067' },
-  };
-  window.TEMAS = TEMAS;
-  window.aplicarTema = k => {
-    const t = TEMAS[k] || TEMAS.amarelo, st = document.documentElement.style;
-    for (const [v, c] of [['bg', 'bg'], ['sup', 'sup'], ['sup2', 'sup2'], ['sup3', 'sup3'], ['texto', 't'], ['texto2', 't2'], ['texto3', 't3'], ['accent', 'ac']]) st.setProperty(`--n-${v}`, t[c]);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.bg);
-  };
+  try { const ui = JSON.parse(localStorage.getItem('painel') || '{}').ui || {}; marcadas = ui.aberturas; escolha = ui.abertura || (Array.isArray(marcadas) && marcadas.length ? marcadas[0] : 'sortear'); calmo = !!ui.reduzirAnimacoes; cor = ui.destaque; if (ui.estilo !== 'atual') { document.documentElement.dataset.estilo = 'sobrio'; cor = 'laranja'; } else delete document.documentElement.dataset.estilo; } catch { /* modo privado */ }
+  const TEMAS = window.TEMAS;
   // aparelho de toque: marca cedo pra desligar a seleção de texto ao segurar o dedo
   const marcarToque = () => document.documentElement.classList.add('toque');
   if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) marcarToque();
@@ -224,7 +162,7 @@
   // de onde sai a abertura: todas no sorteio, senão as marcadas (quem só tinha uma escolha antiga continua com ela)
   const todas = Object.keys(CENAS);
   let monte = escolha === 'sortear' ? todas : (Array.isArray(marcadas) && marcadas.length ? marcadas : [escolha]).filter(k => CENAS[k]);
-  if (!monte.length) monte = ['porquinho'];
+  if (!monte.length) monte = [PADRAO];
   escolha = monte.length === 1 ? monte[0] : proxima(monte);
 
   // fila sem repetição: embaralha o monte, tira uma por abertura e só reembaralha quando todas passaram.
@@ -245,7 +183,7 @@
   }
 
   window.mostrarAbertura = function (nome, alvo) {
-    const c = CENAS[nome] || CENAS.porquinho;
+    const c = CENAS[nome] || CENAS[PADRAO];
     alvo.innerHTML = `<div class="abertura">${window.svgAbertura(nome)}<p>${c.frase}</p></div>`;
     for (const el of alvo.querySelectorAll('[data-lottie]')) window.tocarLottie(el.dataset.lottie, el);
   };

@@ -381,7 +381,7 @@ function linhaLanc(l) {
   const dom = logoDe(l), ic = iconeCat(l), emo = dom ? null : emojiDe(l.descricao);
   const volta = l.tipo === 'ENTRADA' || l.categoria === 'Resgate' || l.categoria === 'Rendimentos';
   const marca = (l.quem ? ` <span class="etq quem">${esc(l.quem)}</span>` : '') + (l.origem && !['planilha', 'copia', 'pluggy', 'fixo'].includes(l.origem) ? ` <span class="etq">${esc(l.origem)}</span>` : '');
-  const aviso = (ehFixo(l) ? '<span class="etq fixo">fixo</span>' : '') + (l.revisar ? `<span class="etq revisar">${l.sugerido ? 'sugerido pela IA' : 'revisar'}</span>` : '')
+  const aviso = (l.privado && conta.info?.parceiro ? `<span class="etq privado" title="Borrado pra ${esc(nomeParceiro())}">${icone('lock', 11)}só seu</span>` : '') + (ehFixo(l) ? '<span class="etq fixo">fixo</span>' : '') + (l.revisar ? `<span class="etq revisar">${l.sugerido ? 'sugerido pela IA' : 'revisar'}</span>` : '')
     + (l.data_real && l.data_real !== l.data ? `<span class="etq competencia" title="Caiu em ${l.data_real.split('-').reverse().join('/')}, conta no mês de ${C.MESES_LONGOS[Number(l.data.slice(5, 7)) - 1].toLowerCase()}">conta pra ${C.MESES_LONGOS[Number(l.data.slice(5, 7)) - 1].toLowerCase()}</span>` : '');
   return `<button class="lanc" data-id="${l.id}">
       <span class="lanc-ic ${cls}${emo ? ' com-emoji' : ''}">${icone(ic, 18)}${dom ? `<img src="https://icons.duckduckgo.com/ip3/${dom}.ico" alt="" loading="lazy" onerror="this.remove()">` : emo ? `<img class="emo" src="${urlEmoji(emo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>
@@ -447,7 +447,7 @@ function abrir(l, pre = null) {
     };
   };
   const P = ctx.P();
-  const gruposCat = [['Gastos', P.listas.despesas], ['Entradas', [...(P.config.lista_entradas || []), 'Salário', 'Freela', 'Renda extra', 'Reembolso']], ['Investimentos', ['Investimento', 'Resgate', 'Rendimentos']]];
+  const gruposCat = [['Gastos', P.listas.despesas], ['Entradas', [...new Set(['Salário', ...(P.config.lista_entradas || [])])]], ['Investimentos', ['Investimento', 'Resgate', 'Rendimentos']]];
   montarSel(f.categoria_sel, f.categoria, L.categorias, l?.categoria || '', gruposCat);
   montarSel(f.forma_sel, f.forma, L.formas, l?.forma || '', null);
   f.tipo.innerHTML = L.tipos.map(t => `<option>${esc(t)}</option>`).join('');
@@ -459,6 +459,11 @@ function abrir(l, pre = null) {
   f.data.value = l?.data_real || l?.data || iso;
   f.seguinte.checked = !!(l?.data_real && l.data_real !== l.data);
   f.fixo.checked = ehFixo(l);
+  // só com conta de casal: esse lançamento fica borrado pra outra pessoa, mesmo com os lançamentos à mostra
+  const par = conta.info?.parceiro;
+  $('#lanc-privado-rot').hidden = !par || !app;
+  if (par) { $('#lanc-privado-tit').textContent = `Esconder de ${nomeParceiro()}`; $('#lanc-privado-dica').textContent = `Fica borrado pra ${nomeParceiro()} mesmo com os seus lançamentos à mostra (um presente, por exemplo)`; }
+  f.privado.checked = !!l?.privado;
   f.valor.value = l ? String(l.valor ?? '').replace('.', ',') : '';
   f.tipo.value = l?.tipo || 'SAÍDA';
   f.cashback.value = l?.cashback ? String(l.cashback).replace('.', ',') : '';
@@ -499,7 +504,7 @@ async function salvar() {
   const desc = semFixo(f.descricao.value.trim());
   const corpo = { data: f.data.value, valor, cashback: Number.isFinite(cashback) ? cashback : 0, tipo: f.tipo.value,
     categoria: f.categoria.value.trim(), forma: f.forma.value.trim(), descricao: f.fixo.checked ? `${desc || f.categoria.value.trim()} - fixo` : desc,
-    seguinte: f.seguinte.checked };
+    seguinte: f.seguinte.checked, ...(conta.info?.parceiro ? { privado: f.privado.checked } : {}) };
   $('#lanc-status').textContent = 'Salvando…';
   try {
     const r = editando

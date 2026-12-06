@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1033">
+<meta name="theme-color" content="#121212">
 <title>Finanças</title>
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" type="image/png" sizes="192x192" href="/img/icone-192.png">
@@ -15,6 +15,7 @@
 </head>
 <body>
 <div id="carregando" role="status" aria-label="Carregando">Carregando…</div>
+<script src="/temas.js"></script>
 <script src="/abertura.js"></script>
 <div id="erro" hidden></div>
 <!-- quem ainda não entrou vê isto antes do login (no endereço novo, onde só a API pede login) -->
@@ -199,7 +200,7 @@
       </article>
 
       <article class="cartao" id="n-evolucao" data-widget="evolucao">
-        <header class="cartao-topo"><h2>Despesas mês a mês <button type="button" class="ic-btn peq" data-proj-info aria-label="Como a previsão funciona" title="Como a previsão funciona" hidden><span data-icone="info-circle"></span></button></h2><span class="dica-cartao">toque num mês para filtrar</span></header>
+        <header class="cartao-topo"><h2>Despesas mês a mês</h2><button type="button" class="ic-btn peq" data-proj-info aria-label="Como a previsão funciona" title="Como a previsão funciona" hidden><span data-icone="info-circle"></span></button></header>
         <div class="graf" id="ng-evolucao"></div>
       </article>
 
@@ -268,7 +269,7 @@
         <div class="seg notas-filtro" id="notas-filtro" role="tablist" aria-label="De quem" hidden></div>
         <form class="notas-form" id="notas-form" autocomplete="off" hidden>
           <textarea id="notas-texto" rows="2" maxlength="2000" placeholder="Escreva uma ideia, um combinado, algo que percebeu…" aria-label="Nova anotação"></textarea>
-          <button class="botao peq" id="notas-salvar" disabled>Guardar</button>
+          <div class="notas-form-pe"><span id="notas-rotulo"></span><button class="botao peq" id="notas-salvar" disabled>Guardar</button></div>
         </form>
         <ul class="notas-lista" id="notas-lista"></ul>
       </article>
@@ -578,10 +579,9 @@
 
   <dialog id="dlg-proj-info" data-sem-descartar>
     <div class="dlg-corpo"><h2>Previsão do mês</h2>
-      <p>A linha tracejada mostra onde o mês deve terminar. A conta é: o que já saiu no mês, mais as contas fixas que ainda faltam, mais o seu gasto de um dia normal vezes os dias que faltam.</p>
-      <p>O "dia normal" é a média do que você gastou por dia nos últimos 3 meses, sem contas fixas e sem investimentos.</p>
+      <p>A linha tracejada é onde o mês deve terminar.</p>
       <ul class="proj-conta" id="proj-conta"></ul>
-      <p class="dica">As contas fixas são o pedaço certo. O resto é estimativa: uma compra grande fora do comum muda o fim do mês. No começo do mês quase tudo é estimativa; perto do fim fica bem mais exato.</p>
+      <p class="dica">Dia normal: a média por dia dos últimos 3 meses, sem fixas. É estimativa e fica mais certa perto do fim do mês.</p>
       <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-proj-info>Entendi</button></span></div></div>
   </dialog>
 
@@ -644,6 +644,7 @@
         <label class="largo">Descrição <input name="descricao" maxlength="200"></label>
         <label class="largo marca-lanc"><span><b>Gasto fixo</b><small>Conta que se repete todo mês (aluguel, plano, assinatura)</small></span><span class="chave"><input type="checkbox" name="fixo"><i></i></span></label>
         <label class="largo marca-lanc"><span><b>Conta pro mês seguinte</b><small id="lanc-seguinte-dica">Fica no dia em que caiu, mas entra nas contas do mês seguinte (como o salário do fim do mês)</small></span><span class="chave"><input type="checkbox" name="seguinte"><i></i></span></label>
+        <label class="largo marca-lanc" id="lanc-privado-rot" hidden><span><b id="lanc-privado-tit">Esconder da outra pessoa</b><small id="lanc-privado-dica">Fica borrado pra ela mesmo com os seus lançamentos à mostra (um presente, por exemplo)</small></span><span class="chave"><input type="checkbox" name="privado"><i></i></span></label>
       </div>
       <datalist id="l-cats"></datalist><datalist id="l-formas"></datalist>
       <p class="origem" id="lanc-origem"></p>

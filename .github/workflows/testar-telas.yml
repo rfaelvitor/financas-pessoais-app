@@ -27,6 +27,7 @@ jobs:
           (npx --yes wrangler@4 dev -c wrangler.e2e.toml --ip 127.0.0.1 --port 8787 > /tmp/dev.log 2>&1 &)
           for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
           python3 e2e/ui.py http://127.0.0.1:8787 ambos
+          python3 e2e/painel.py http://127.0.0.1:8787
       - name: fotos do que falhou
         if: failure()
         uses: actions/upload-artifact@v4

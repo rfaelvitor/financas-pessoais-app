@@ -977,10 +977,11 @@ details.futuros .dia { border: 0; border-top: 1px solid var(--n-borda); border-r
 @keyframes entra-cima { from { opacity: 0; transform: translateY(-8px); } }
 
 /* ---------- entrada do app ---------- */
-body.entrando .saudacao h1 { transform-origin: left center; animation: oi-encolhe 1.6s cubic-bezier(.45, .05, .2, 1) both; }
+/* a saudação entra sozinha, grande, e encolhe pro lugar; o resto só aparece quando ela termina, pra nada passar por cima */
+body.entrando .saudacao h1 { position: relative; z-index: 5; transform-origin: left center; animation: oi-encolhe 1.6s cubic-bezier(.45, .05, .2, 1) both; }
 @keyframes oi-encolhe { 0% { opacity: 0; transform: translateY(16vh) scale(1.9); } 12% { opacity: 1; transform: translateY(16vh) scale(1.9); } 40% { opacity: 1; transform: translateY(16vh) scale(1.85); } 100% { transform: none; } }
-body.entrando .saudacao .sau-linha, body.entrando .barra-oi > :not(.saudacao) { animation: aparece .6s ease 1.3s both; }
-body.entrando .tela:not([hidden]) .cartao { animation: card-entra .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(1.25s + var(--i, 0) * 80ms); }
+body.entrando .saudacao .sau-linha, body.entrando .barra-oi > :not(.saudacao), body.entrando .sub-barra, body.entrando .faixa-avisos, body.entrando #faixa-setup { animation: aparece .5s ease 1.55s both; }
+body.entrando .tela:not([hidden]) .cartao { animation: card-entra .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(1.65s + var(--i, 0) * 80ms); }
 @keyframes card-entra { from { opacity: 0; transform: translateY(28px) scale(.97); } }
 @keyframes aparece { from { opacity: 0; } }
 /* "reduzir animações" nos Ajustes */
@@ -1018,7 +1019,7 @@ body.trocando .conteudo .cartao::after { content: ''; position: absolute; inset:
 .chat-sugestoes .chip, .chips .chip { cursor: pointer; }
 /* anotações nos objetivos */
 #notas-cartao { display: grid; gap: 12px; align-content: start; }
-.notas-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.notas-form { display: grid; gap: 0; }
 .notas-form textarea, .anot textarea { width: 100%; resize: none; min-height: 46px; padding: 11px 13px; border-radius: 14px; border: 1px solid var(--n-borda); background: rgba(255, 255, 255, .04); color: var(--n-texto); font: inherit; line-height: 1.45; }
 .notas-form textarea:focus, .anot textarea:focus { outline: none; border-color: var(--n-accent); }
 .notas-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -1181,7 +1182,6 @@ dialog label { display: block; font-size: 13px; color: var(--n-texto2); margin-t
 .bv-corpo > .dica { font-size: 13.5px; color: var(--n-texto2); line-height: 1.45; }
 .bv-entra { animation: bv-entra .28s ease-out; }
 @keyframes bv-entra { from { opacity: 0; transform: translateX(14px); } }
-@media (prefers-reduced-motion: reduce) { .bv-entra { animation: none; } }
 .bv-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--n-accent-t); color: var(--n-accent); }
 .dlg-boas .acoes { padding: 14px 22px 20px; margin: 0; border-top: 1px solid var(--n-borda); }
 .dlg-boas .acoes .botao:disabled, dialog .botao:disabled { opacity: .45; pointer-events: none; }
@@ -1266,6 +1266,19 @@ dialog label { display: block; font-size: 13px; color: var(--n-texto2); margin-t
 .sup-l1 .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--n-neg); flex: none; }
 .sup-l2 { display: flex; gap: 8px; align-items: center; }
 .sup-l2 small { color: var(--n-texto3); font-size: 12px; }
+.sup-l3 { font-size: 12.5px; color: var(--n-texto2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sup-l2 { flex-wrap: wrap; }
+.sup-pill.st-vez { background: var(--n-neg-t); color: var(--n-neg); }
+.adm-filtro { margin: 4px 0 4px; }
+.adm-sup-nota { display: flex; gap: 6px; align-items: center; margin-top: 12px !important; font-size: 12px !important; }
+.adm-texto p { margin: 0; color: var(--n-texto); line-height: 1.5; overflow-wrap: anywhere; }
+.adm-texto small { display: block; margin-top: 8px; color: var(--n-texto3); font-size: 11.5px; }
+.adm-rapidas { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
+.adm-rapidas .hab-chip { font: 12.5px/1.3 var(--sistema); text-align: left; border-style: solid; }
+#dlg-adm-chamado textarea { width: 100%; }
+.adm-acoes { margin-top: 8px; flex-wrap: wrap; }
+.sup-resolveu { margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: var(--n-pos-t); }
+.sup-resolveu p { margin: 4px 0 10px; }
 .sup-pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--n-sup3); color: var(--n-texto2); white-space: nowrap; }
 .sup-pill.st-aberto { background: var(--n-info-t); color: var(--n-info); }
 .sup-pill.st-andamento { background: var(--n-accent-t); color: var(--n-accent); }
@@ -1375,6 +1388,23 @@ dialog label { display: block; font-size: 13px; color: var(--n-texto2); margin-t
 .hab-chk { grid-column: 1 / -1; display: flex !important; gap: 8px; align-items: center; margin: 0 !important; font-size: 12px !important; color: var(--n-texto2) !important; }
 .hab-chk input { width: 16px !important; height: 16px; margin: 0 !important; padding: 0 !important; accent-color: var(--n-accent); flex: none; }
 .hab-obs { grid-column: 1 / -1; font-size: 11.5px; color: var(--n-texto3); }
+.hab-sabe { margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: var(--n-accent-t); }
+.hab-sabe h3 { display: flex; gap: 8px; align-items: center; font-size: 15px; margin: 0 0 6px; }
+.hab-sabe h3 .ic { color: var(--n-accent); }
+.hab-sabe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--n-texto2); }
+.hab-sabe li { display: flex; gap: 8px; align-items: flex-start; }
+.hab-sabe li .ic { color: var(--n-pos); margin-top: 3px; flex: none; }
+.hab-sabe b { color: var(--n-texto); font-weight: 600; }
+.hab-apr { margin-top: 8px; font-size: 13px; }
+.hab-apr summary { cursor: pointer; color: var(--n-accent); }
+.hab-apr ul { margin-top: 8px; gap: 6px; }
+.hab-apr li { display: grid; gap: 2px; }
+.hab-apr code { font: 12px/1.3 ui-monospace, monospace; color: var(--n-texto); overflow-wrap: anywhere; }
+.hab-apr span { font-size: 12px; color: var(--n-texto3); }
+.hab-sabe + .hab-sec { border-top: 0; }
+.hab-ok { display: flex; gap: 8px; align-items: center; margin: 2px 0 0; font-size: 13px; color: var(--n-texto2); }
+.hab-ok .ic { color: var(--n-pos); flex: none; }
+.hab-ok .botao { margin-left: auto; }
 .hab-sal { display: grid; grid-template-columns: minmax(0, 1.4fr) 110px 100px minmax(0, 1.2fr); gap: 6px; }
 .hab-sal input { width: 100%; margin: 0 !important; padding: 8px 10px !important; font-size: 13px !important; border-radius: 9px; border: 1px solid var(--n-borda2); background: var(--n-sup); color: var(--n-texto); min-width: 0; }
 @media (max-width: 560px) {
@@ -1612,11 +1642,7 @@ body.gravando dialog[open] { pointer-events: none; }
 .apr-slide.ativo .cf-brilho { animation: apr-aparece .6s ease-out forwards, apr-respira 3s 0.6s ease-in-out infinite; }
 @keyframes apr-respira { 50% { transform: scale(1.12); } }
 
-@media (prefers-reduced-motion: reduce) {
-  .apr-trilho { transition: none; }
-  .apr-slide *, .apr-slide > * { animation: none !important; opacity: 1 !important; transform: none !important; }
-  .cs-barra i { width: 64%; } .cx-barra i { width: 62%; }
-}
+/* a apresentação segue o app, não o "efeitos de animação" do Windows (que deixava tudo parado no computador) */
 @media (max-height: 700px) { .apr-slide h1, .apr-slide h2 { margin-top: 16px; font-size: 24px; } .cena-inicio { height: 180px; } .ci-anel { width: 130px; height: 130px; } .ci-anel.a2 { width: 172px; height: 172px; } .cena-final { height: 140px; } .cc-bolha, .cs-item { padding-top: 8px; padding-bottom: 8px; } }
 @media (max-height: 600px) { .cena-final { height: 96px; } .apr-entrar { margin-top: 16px; } .apr-slide > p { font-size: 15px; } .cs-topo b { font-size: 22px; } .cena-inicio .ci-logo, .cena-final .cf-logo { width: 72px; height: 72px; } }
 
@@ -1652,3 +1678,24 @@ li.atrasada > span:first-child::before { content: ""; display: inline-block; wid
 .proj-conta li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .proj-conta li.total { border-top: 1px solid var(--n-borda, rgba(127,127,127,.25)); padding-top: 6px; }
 .proj-conta li.total span { color: inherit; font-weight: 600; }
+
+/* rótulo da anotação: Casal ou uma das pessoas */
+.notas-form-pe { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.notas-form-pe #notas-salvar { margin-left: auto; }
+.anot-acoes { align-items: center; flex-wrap: wrap; }
+.anot-acoes .dir { display: flex; gap: 8px; margin-left: auto; }
+.seg.peq button { padding: 5px 10px; font-size: 12.5px; }
+.notas-mais { list-style: none; display: flex; justify-content: center; padding: 4px 0 2px; }
+.notas-mais .link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--n-texto2); }
+.etq.privado { display: inline-flex; align-items: center; gap: 3px; background: rgba(255, 255, 255, .08); color: var(--n-texto2); }
+/* lista de chamados: o texto longo corta com reticências em vez de alargar a tela */
+.sup-lista li, .sup-lista button { min-width: 0; }
+.sup-lista button { grid-template-columns: minmax(0, 1fr); }
+.adm-acoes { display: flex; gap: 8px; align-items: center; }
+.adm-acoes select { width: auto !important; flex: 1 1 auto; max-width: 220px; margin: 0 !important; }
+.hab-mais { margin: 0 0 8px; }
+.hab-mais summary { cursor: pointer; padding: 8px 0; font-size: 13.5px; color: var(--n-accent); }
+.hab-mais[open] summary { margin-bottom: 6px; }
+.lst-fixas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.lst-fixas span { display: inline-flex; gap: 5px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--n-sup2); color: var(--n-texto2); font-size: 13px; }
+.lst-fixas .ic { color: var(--n-texto3); }

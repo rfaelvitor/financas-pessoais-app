@@ -82,7 +82,7 @@ function limparRefs(refs) {
 // ---------- IA: revisar o texto ----------
 const SISTEMA = `Você ajuda a escrever chamados de suporte de um app de finanças pessoais em português do Brasil.
 O app tem: Painel (saldo, cartões de crédito, investimentos, receitas e despesas), Objetivos, Lançamentos (lista, filtros, revisar), Ajustes, Chat por texto e áudio, conta de casal, avisos no celular.
-Os bancos são lidos sozinhos pelo Meu Pluggy a cada 2 horas; compras de cartão viram lançamentos, inclusive pendentes; dá pra importar planilha.
+Os bancos são lidos sozinhos pelo Meu Pluggy (que atualiza uma vez por dia); compras de cartão viram lançamentos, inclusive pendentes; dá pra importar planilha; tem contas fixas, previsão do mês e simulador.
 Quem vai resolver é um desenvolvedor (com ajuda de outra IA) que NÃO pode ver os dados da pessoa.
 Responda SÓ com JSON: {"titulo": "...", "claro": "...", "perguntas": ["..."], "sensiveis": ["..."]}
 - titulo: até 60 caracteres, objetivo.
@@ -209,12 +209,18 @@ export async function rotasSuporte(req, env, url, { eu, perfil, admin, editar })
       return p === '/api/suporte/revisar' ? revisar(env, eu, corpo) : criar(env, eu, corpo);
     }
     if (p === '/api/suporte' && m === 'GET') {
-      const q = await env.DB.prepare('SELECT id, tipo, titulo, original, status, criado_em, atualizado_em, visto_dono_em, acesso_pedido_em, acesso_ate FROM chamados WHERE dono = ? ORDER BY atualizado_em DESC LIMIT 50').bind(eu).all();
-      // a dona vê o próprio título, não o anonimizado
-      for (const c of q.results) { try { c.titulo = (await decifrar(env, c.original)).titulo || c.titulo; } catch { /* fica o anonimizado */ } delete c.original; }
+      const q = await env.DB.prepare(`SELECT c.id, c.tipo, c.titulo, c.original, c.status, c.criado_em, c.atualizado_em, c.visto_dono_em, c.acesso_pedido_em, c.acesso_ate,
+          (SELECT autor || '|' || texto FROM chamado_msgs WHERE chamado_id = c.id AND autor = 'admin' ORDER BY id DESC LIMIT 1) AS resposta
+        FROM chamados c WHERE c.dono = ? ORDER BY CASE WHEN c.status = 'fechado' THEN 1 ELSE 0 END, c.atualizado_em DESC LIMIT 50`).bind(eu).all();
+      // a dona vê o próprio título, não o anonimizado; da conversa, só a última resposta do Rafael
+      for (const c of q.results) {
+        try { c.titulo = (await decifrar(env, c.original)).titulo || c.titulo; } catch { /* fica o anonimizado */ }
+        delete c.original;
+        c.resposta = c.resposta ? c.resposta.slice(6, 140) : null;
+      }
       return json({ chamados: q.results.map(c => ({ ...c, novo: !!c.visto_dono_em && c.atualizado_em > c.visto_dono_em, pede_acesso: !!c.acesso_pedido_em && !c.acesso_ate && c.status !== 'fechado' })) });
     }
-    const mm = p.match(/^\/api\/suporte\/(\d+)(?:\/(msg|acesso|fechar))?$/);
+    const mm = p.match(/^\/api\/suporte\/(\d+)(?:\/(msg|acesso|fechar|resolveu|reabrir))?$/);
     if (!mm) return json({ erro: 'não encontrado' }, 404);
     const c = await chamadoDe(env, Number(mm[1]), eu);
     if (!c) return json({ erro: 'chamado não encontrado' }, 404);
@@ -240,6 +246,32 @@ export async function rotasSuporte(req, env, url, { eu, perfil, admin, editar })
       await avisarAdmins(env, `chamado-acesso-${c.id}-${Date.now()}`, `Chamado #${c.id}`, permitir ? 'Acesso liberado por 24h' : 'Acesso recusado', '/#admin-suporte');
       return json({ ok: true, ate });
     }
+    // depois do "resolvido": a pessoa confirma (encerra) ou diz que não resolveu (volta pra fila)
+    if (mm[2] === 'resolveu' && m === 'POST') {
+      if (c.status !== 'resolvido') return json({ erro: 'o chamado não está como resolvido' }, 409);
+      if (corpo.sim) {
+        await env.DB.prepare("UPDATE chamados SET status = 'fechado', acesso_ate = NULL, atualizado_em = ?, visto_dono_em = ? WHERE id = ?").bind(agora(), agora(), c.id).run();
+        await mensagem(env, c, 'sistema', 'Você confirmou que resolveu. Chamado encerrado.');
+        await avisarAdmins(env, `chamado-ok-${c.id}`, `Chamado #${c.id}`, 'Confirmado como resolvido', '/#admin-suporte');
+      } else {
+        await env.DB.prepare("UPDATE chamados SET status = 'aberto', atualizado_em = ?, visto_dono_em = ? WHERE id = ?").bind(agora(), agora(), c.id).run();
+        await mensagem(env, c, 'sistema', 'Você disse que ainda não resolveu. Chamado reaberto.');
+        if (String(corpo.texto || '').trim()) {
+          const sensMsg = [...(await sensiveisDe(env, eu, await lancamentosDe(env, eu, c.refs.map(r => r.id)))), ...(await citados(env, eu, [String(corpo.texto)]))];
+          await mensagem(env, c, 'usuario', corpo.texto, sensMsg);
+        }
+        await avisarAdmins(env, `chamado-nao-${c.id}-${Date.now()}`, `Chamado #${c.id}: ainda não resolveu`, c.titulo, '/#admin-suporte');
+      }
+      return json({ ok: true });
+    }
+    if (mm[2] === 'reabrir' && m === 'POST') {
+      if (c.status !== 'fechado') return json({ erro: 'o chamado já está aberto' }, 409);
+      if (Date.now() - new Date(c.atualizado_em).getTime() > 30 * 864e5) return json({ erro: 'Esse chamado é antigo. Abra um novo.' }, 409);
+      await env.DB.prepare("UPDATE chamados SET status = 'aberto', atualizado_em = ?, visto_dono_em = ? WHERE id = ?").bind(agora(), agora(), c.id).run();
+      await mensagem(env, c, 'sistema', 'Reaberto por você.');
+      await avisarAdmins(env, `chamado-reab-${c.id}-${Date.now()}`, `Chamado #${c.id} reaberto`, c.titulo, '/#admin-suporte');
+      return json({ ok: true });
+    }
     if (mm[2] === 'fechar' && m === 'POST') {
       await env.DB.prepare("UPDATE chamados SET status = 'fechado', acesso_ate = NULL, atualizado_em = ?, visto_dono_em = ? WHERE id = ?").bind(agora(), agora(), c.id).run();
       await mensagem(env, c, 'sistema', 'Chamado encerrado por você.');
@@ -259,6 +291,8 @@ export async function rotasSuporte(req, env, url, { eu, perfil, admin, editar })
     return json({ chamados: q.results.map(c => ({
       ...c, refs: refsPraAdmin(JSON.parse(c.refs || '[]')), contexto: JSON.parse(c.contexto || '{}'), acesso_ativo: acessoAtivo(c),
       novo: !c.visto_admin_em || c.atualizado_em > c.visto_admin_em, msgs: msgs.filter(x => x.chamado_id === c.id),
+      // a vez é sua quando a pessoa falou por último (ou ninguém respondeu ainda)
+      sua_vez: !['resolvido', 'fechado'].includes(c.status) && (msgs.filter(x => x.chamado_id === c.id && x.autor !== 'sistema').pop()?.autor || 'usuario') === 'usuario',
     })) });
   }
   const ma = p.match(/^\/api\/admin\/chamados\/(\d+)\/(msg|status|pedir-acesso|dados|aplicar|visto)$/);
@@ -273,16 +307,18 @@ export async function rotasSuporte(req, env, url, { eu, perfil, admin, editar })
     const id = await mensagem(env, c, 'admin', corpo.texto);
     if (!id) return json({ erro: 'mensagem vazia' }, 400);
     const status = STATUS.has(corpo.status) ? corpo.status : (c.status === 'aberto' ? 'andamento' : c.status);
-    await env.DB.prepare('UPDATE chamados SET status = ?, atualizado_em = ?, visto_admin_em = ? WHERE id = ?').bind(status, agora(), agora(), c.id).run();
-    await notificar('Nova resposta no seu chamado', `chamado-resp-${id}`);
+    const fecha = ['resolvido', 'fechado'].includes(status) && status !== c.status;
+    await env.DB.prepare(`UPDATE chamados SET status = ?, atualizado_em = ?, visto_admin_em = ?${fecha ? ', acesso_ate = NULL' : ''} WHERE id = ?`).bind(status, agora(), agora(), c.id).run();
+    if (fecha) await mensagem(env, c, 'sistema', status === 'resolvido' ? 'Marcado como resolvido. Confirme aqui se ficou certo.' : 'Chamado encerrado.');
+    await notificar(status === 'resolvido' && fecha ? 'Seu chamado foi resolvido. Confirma pra gente?' : 'Nova resposta no seu chamado', `chamado-resp-${id}`);
     return json({ ok: true });
   }
   if (acao === 'status' && m === 'POST') {
     if (!STATUS.has(corpo.status)) return json({ erro: 'status inválido' }, 400);
     const fecha = ['resolvido', 'fechado'].includes(corpo.status);
     await env.DB.prepare(`UPDATE chamados SET status = ?, atualizado_em = ?, visto_admin_em = ?${fecha ? ', acesso_ate = NULL' : ''} WHERE id = ?`).bind(corpo.status, agora(), agora(), c.id).run();
-    await mensagem(env, c, 'sistema', { andamento: 'Em andamento.', resolvido: 'Marcado como resolvido. Se ainda não estiver certo, responda aqui que ele reabre.', fechado: 'Chamado encerrado.', aberto: 'Reaberto.', precisa_voce: 'Precisa de uma resposta sua.' }[corpo.status]);
-    if (corpo.status === 'resolvido') await notificar('Seu chamado foi resolvido', `chamado-ok-${c.id}-${Date.now()}`);
+    await mensagem(env, c, 'sistema', { andamento: 'Em andamento.', resolvido: 'Marcado como resolvido. Confirme aqui se ficou certo.', fechado: 'Chamado encerrado.', aberto: 'Reaberto.', precisa_voce: 'Precisa de uma resposta sua.' }[corpo.status]);
+    if (corpo.status === 'resolvido') await notificar('Seu chamado foi resolvido. Confirma pra gente?', `chamado-ok-${c.id}-${Date.now()}`);
     return json({ ok: true });
   }
   if (acao === 'pedir-acesso' && m === 'POST') {
@@ -330,4 +366,15 @@ export async function rotasSuporte(req, env, url, { eu, perfil, admin, editar })
     return json({ ok: true });
   }
   return json({ erro: 'não encontrado' }, 404);
+}
+
+// resolvido e sem resposta da pessoa em 7 dias: encerra sozinho (roda junto com a leitura agendada)
+export async function fecharResolvidos(env) {
+  const limite = new Date(Date.now() - 7 * 864e5).toISOString();
+  const q = await env.DB.prepare("SELECT id, dono FROM chamados WHERE status = 'resolvido' AND atualizado_em < ? LIMIT 20").bind(limite).all();
+  for (const c of q.results) {
+    await env.DB.prepare("UPDATE chamados SET status = 'fechado', acesso_ate = NULL, atualizado_em = ? WHERE id = ?").bind(agora(), c.id).run();
+    await mensagem(env, c, 'sistema', 'Encerrado sozinho: 7 dias depois de resolvido, sem resposta.');
+  }
+  return q.results.length;
 }

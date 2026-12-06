@@ -8,7 +8,8 @@ export function lerAjustesFixas(v) {
   let a = {};
   try { a = typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch { a = {}; }
   return { pular: a.pular && typeof a.pular === 'object' ? a.pular : {}, ignorar: Array.isArray(a.ignorar) ? a.ignorar : [], valores: a.valores && typeof a.valores === 'object' ? a.valores : {}, novas: Array.isArray(a.novas) ? a.novas : [],
-    dispensadas: Array.isArray(a.dispensadas) ? a.dispensadas : [], mantidas: a.mantidas && typeof a.mantidas === 'object' ? a.mantidas : {} };
+    dispensadas: Array.isArray(a.dispensadas) ? a.dispensadas : [], mantidas: a.mantidas && typeof a.mantidas === 'object' ? a.mantidas : {},
+    variaveis: Array.isArray(a.variaveis) ? a.variaveis : [] };
 }
 
 const centavos = v => Math.round(Number(v) * 100) / 100;
@@ -59,6 +60,8 @@ export function montarFixas({ auto = {}, aj, pagamentos = [], lancamentos = [], 
     // valor e dia combinados valem a partir do mês em que mudaram (o app usa "desde" pra não reescrever o passado)
     if (v) { if (v.valor > 0) { it.valor = v.valor; it.valorNovo = v.valor; if (!it.regra) it.cobranca = v.valor; } if (v.dia) it.dia = v.dia; it.desde = v.desde; }
     it.parada = aj.ignorar.includes(it.nome);
+    // valor que muda todo mês (gasolina, luz): a previsão usa a média dos últimos meses
+    it.variavel = (aj.variaveis || []).includes(it.nome);
   }
   return itens;
 }
@@ -103,6 +106,7 @@ export function aplicarMudanca(auto, aj, c, mesAtual) {
     if (aj.novas.some(n => n.nome === nome)) aj.novas = aj.novas.filter(n => n.nome !== nome);
     else if (!regra) aj.ignorar = [...new Set([...aj.ignorar, nome])];
     if (regra) { auto.fixos = auto.fixos.filter(f => f !== regra); aj.ignorar = aj.ignorar.filter(n => n !== nome); delete aj.valores[nome]; mudouAuto = true; }
+    aj.variaveis = (aj.variaveis || []).filter(n => n !== nome);
   } else if (acao === 'renomear') {
     const novo = String(c.novo_nome || '').trim().slice(0, 60);
     if (!novo) return { erro: 'qual o nome novo?' };
@@ -112,7 +116,11 @@ export function aplicarMudanca(auto, aj, c, mesAtual) {
     const n = aj.novas.find(x => x.nome === nome); if (n) n.nome = novo;
     if (aj.valores[nome]) { aj.valores[novo] = aj.valores[nome]; delete aj.valores[nome]; }
     aj.ignorar = aj.ignorar.map(x => (x === nome ? novo : x));
+    aj.variaveis = (aj.variaveis || []).map(x => (x === nome ? novo : x));
     for (const k of Object.keys(aj.pular)) aj.pular[k] = aj.pular[k].map(x => (x === nome ? novo : x));
+  } else if (acao === 'variavel') {
+    // ligar: previsão pela média dos últimos 3 meses; desligar: volta ao valor da última cobrança
+    aj.variaveis = c.ligar === false ? (aj.variaveis || []).filter(n => n !== nome) : [...new Set([...(aj.variaveis || []), nome])];
   } else if (acao === 'dispensar') {
     // "não é conta fixa": a sugestão daquele gasto não volta
     aj.dispensadas = [...new Set([...aj.dispensadas, chaveFixa(nome)])].slice(-200);
@@ -203,6 +211,19 @@ export function situacaoDoMes(itens, ym, hoje = new Date(Date.now() - new Date()
     const combinado = it.valorNovo && (!it.desde || ym >= it.desde) ? it.valorNovo : null;
     const valor = doMes.length ? doMes.reduce((t, e) => t + e.valor, 0) : combinado ?? (doBanco ? it.cobranca || it.valor : ultimo?.valor ?? it.valor);
     const previsto = noDia(ym, dia);
+    if (it.variavel) {
+      // média por mês dos últimos 3 meses (só dos meses desde que a conta começou); o que falta é a média menos o que já foi
+      const mesDe = e => ymDe(e.comp || e.data), primeiro = eventos.map(mesDe).sort()[0];
+      const meses = [somaMesIso(ym, -3), somaMesIso(ym, -2), somaMesIso(ym, -1)].filter(x => primeiro && x >= primeiro);
+      const media = meses.length ? meses.reduce((t, x) => t + eventos.filter(e => mesDe(e) === x).reduce((u, e) => u + e.valor, 0), 0) / meses.length : (ultimo?.valor ?? it.valor);
+      const gasto = doMes.reduce((t, e) => t + e.valor, 0);
+      const pago = gasto >= media && gasto > 0;
+      const r2 = v => Math.round(v * 100) / 100;
+      lista.push({ nome: it.nome, quem: it.quem, regra: it.regra, nova: it.nova, oculto: it.oculto, categoria: it.categoria, forma: it.forma, variavel: true,
+        media: r2(media), gasto: r2(gasto), valor: r2(pago ? gasto : media - gasto), status: (it.pulos || []).includes(ym) && !gasto ? 'pulada' : pago ? 'pago' : 'falta',
+        quando: pago ? doMes.at(-1)?.data || null : null, previsto: ym === ymDe(hoje) ? hoje : `${ym}-01`, atrasado: false, semBanco: !doBanco });
+      continue;
+    }
     let status = doMes.length ? 'pago' : 'falta';
     if (status === 'falta' && it.regra && !it.pagamentos.length && it.lancamentos.some(l => ymDe(l.data) === ym)) status = 'lancado';
     if (status !== 'pago' && (it.pulos || []).includes(ym)) status = 'pulada';
