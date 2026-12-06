@@ -44,7 +44,7 @@ export async function cutucar(env, dono, origem) {
 }
 
 // guarda o aviso (uma vez por chave) e cutuca os aparelhos
-export async function avisar(env, dono, { tipo, chave = null, titulo, texto = '', url = '/#painel' }, origem = 'https://financas-girafa.pages.dev') {
+export async function avisar(env, dono, { tipo, chave = null, titulo, texto = '', url = '/#painel' }, origem = 'https://financas-pessoais-app.pages.dev') {
   const r = await env.DB.prepare('INSERT INTO avisos (dono, tipo, chave, titulo, texto, url, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id')
     .bind(dono, tipo, chave, titulo, texto, url, new Date().toISOString()).first();
   if (!r) return false;

@@ -4,7 +4,7 @@ App de finanças pessoais em português, feito pra rodar inteiro no plano gráti
 Lê as contas e os cartões pelo [Meu Pluggy](https://meu.pluggy.ai) (Open Finance, cada pessoa com a própria conta grátis),
 separa cada gasto por categoria e mostra tudo num PWA que dá pra instalar no celular.
 
-App no ar: https://financas-girafa.pages.dev
+App no ar: https://financas-pessoais-app.pages.dev
 
 ## O que tem
 

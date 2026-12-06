@@ -589,9 +589,30 @@ const semDica = () => (oculto() ? { show: false } : null);
 
 let mesesEvo = [], mesesFluxo = [], mesesAp = [];
 
+// o ⓘ do gráfico explica a previsão com os números do mês
+let ultimaProj = null;
+function mostrarComoPreve() {
+  const p = ultimaProj;
+  if (!p) return;
+  const m = v => (oculto() ? C.moeda(0) : C.moeda(v));
+  const resto = p.projecaoDespesas - p.jaSaiu - p.fixasFaltam;
+  document.getElementById('proj-conta').innerHTML = `<li><span>Já saiu no mês</span><b>${m(p.jaSaiu)}</b></li>`
+    + `<li><span>Contas fixas que faltam</span><b>+ ${m(p.fixasFaltam)}</b></li>`
+    + `<li><span>Dia normal ${m(p.ritmoDia)} × ${p.diasRestantes} ${p.diasRestantes === 1 ? 'dia' : 'dias'}</span><b>+ ${m(resto)}</b></li>`
+    + `<li class="total"><span>Previsão pro fim do mês</span><b>${m(p.projecaoDespesas)}</b></li>`;
+  document.getElementById('dlg-proj-info').showModal();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-proj-info]')) mostrarComoPreve();
+  else if (e.target.closest('[data-fechar-proj-info]')) document.getElementById('dlg-proj-info').close();
+});
+
 function desenharEvolucao(series, sel) {
   mesesEvo = series.map(s => s.mes);
   const { proj, iAtual } = projecaoDoMes(series);
+  ultimaProj = proj;
+  const bInfo = document.querySelector('[data-proj-info]');
+  if (bInfo) bInfo.hidden = !proj;
   const g = ctx.grafico('ng-evolucao', cliqueVira(() => mesesEvo));
   if (!g) return;
   const marcado = null;

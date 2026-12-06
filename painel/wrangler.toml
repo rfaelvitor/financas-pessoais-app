@@ -2,7 +2,7 @@ name = "financas-painel"
 account_id = "SEU_ACCOUNT_ID"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
-# só pelo financas-girafa.pages.dev (o endereço antigo workers.dev foi desligado em 06/12/2026)
+# só pelo financas-pessoais-app.pages.dev (o endereço antigo workers.dev foi desligado em 06/12/2026)
 workers_dev = false
 # versões de teste ficariam num endereço sem o login do Access
 preview_urls = false
@@ -28,6 +28,6 @@ migrations_dir = "migrations"
 
 [vars]
 # equipe e AUD do Cloudflare Access (Zero Trust); sem eles a API recusa tudo.
-# AUD do app do Access do financas-girafa.pages.dev (aceita vários, separados por vírgula)
+# AUD do app do Access do financas-pessoais-app.pages.dev (aceita vários, separados por vírgula)
 ACCESS_EQUIPE = "sua-equipe"
 ACCESS_AUD = "AUD_DO_APP_NO_ACCESS"

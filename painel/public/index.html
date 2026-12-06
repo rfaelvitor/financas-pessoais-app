@@ -199,7 +199,7 @@
       </article>
 
       <article class="cartao" id="n-evolucao" data-widget="evolucao">
-        <header class="cartao-topo"><h2>Despesas mês a mês</h2><span class="dica-cartao">toque num mês para filtrar</span></header>
+        <header class="cartao-topo"><h2>Despesas mês a mês <button type="button" class="ic-btn peq" data-proj-info aria-label="Como a previsão funciona" title="Como a previsão funciona" hidden><span data-icone="info-circle"></span></button></h2><span class="dica-cartao">toque num mês para filtrar</span></header>
         <div class="graf" id="ng-evolucao"></div>
       </article>
 
@@ -574,6 +574,15 @@
       <p>Reflexões e combinados pra lembrar depois, do seu jeito. Por exemplo: "estou gastando muito com iFood, a meta é 2 vezes por mês" ou "aprender a cozinhar pra gastar menos fora".</p>
       <p>Dá pra fixar as mais importantes no topo, editar e apagar. Também dá pra anotar pelo chat começando com "anota:".</p>
       <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-notas-info>Entendi</button></span></div></div>
+  </dialog>
+
+  <dialog id="dlg-proj-info" data-sem-descartar>
+    <div class="dlg-corpo"><h2>Previsão do mês</h2>
+      <p>A linha tracejada mostra onde o mês deve terminar. A conta é: o que já saiu no mês, mais as contas fixas que ainda faltam, mais o seu gasto de um dia normal vezes os dias que faltam.</p>
+      <p>O "dia normal" é a média do que você gastou por dia nos últimos 3 meses, sem contas fixas e sem investimentos.</p>
+      <ul class="proj-conta" id="proj-conta"></ul>
+      <p class="dica">As contas fixas são o pedaço certo. O resto é estimativa: uma compra grande fora do comum muda o fim do mês. No começo do mês quase tudo é estimativa; perto do fim fica bem mais exato.</p>
+      <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-proj-info>Entendi</button></span></div></div>
   </dialog>
 
   <dialog id="dlg-obj-info" data-sem-descartar>

@@ -438,7 +438,7 @@ export function previsaoMes(p, { hoje = new Date(), faltam = [], cartoes = [] } 
   const ritmo = Math.round(ritmoBancoDia * dAlvo * 100) / 100;
   const contas = saldos(p).contas;
   return {
-    ym, ritmoDia: Math.round(ritmoDia * 100) / 100, diasRestantes, jaSaiu, projecaoDespesas, temHistorico,
+    ym, ritmoDia: Math.round(ritmoDia * 100) / 100, diasRestantes, jaSaiu, fixasFaltam, projecaoDespesas, temHistorico,
     ate: iso(alvo), porSalario: !!sal && alvo !== fimMes, dias: dAlvo,
     saldo: Math.round((contas - fixasConta - faturas - ritmo) * 100) / 100, partes: { contas, fixas: fixasConta, faturas, ritmo, ritmoDia: Math.round(ritmoBancoDia * 100) / 100 },
   };

@@ -46,15 +46,15 @@ jobs:
       - name: publicar
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4 deploy
-      # endereço sem o e-mail (financas-girafa.pages.dev): um Pages que repassa tudo pro Worker.
+      # endereço sem o e-mail (financas-pessoais-app.pages.dev): um Pages que repassa tudo pro Worker.
       # Se o token não tiver permissão de Pages, só este passo falha e o app continua publicado
       - name: endereço novo
         if: env.CLOUDFLARE_API_TOKEN != ''
         continue-on-error: true
         working-directory: painel/paginas
         run: |
-          npx --yes wrangler@4 pages project list | grep -q 'financas-girafa' || npx --yes wrangler@4 pages project create financas-girafa --production-branch main
-          npx --yes wrangler@4 pages deploy --project-name financas-girafa --branch main --commit-dirty=true
+          npx --yes wrangler@4 pages project list | grep -q 'financas-pessoais-app' || npx --yes wrangler@4 pages project create financas-pessoais-app --production-branch main
+          npx --yes wrangler@4 pages deploy --project-name financas-pessoais-app --branch main --commit-dirty=true
       # chave que criptografa as chaves do Meu Pluggy de cada pessoa: criada uma vez só, aqui dentro, e ninguém vê o valor
       - name: chave de criptografia
         if: env.CLOUDFLARE_API_TOKEN != ''

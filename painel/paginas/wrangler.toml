@@ -1,5 +1,5 @@
-# endereço sem o e-mail (financas-girafa.pages.dev): um projeto do Pages que só repassa tudo pro Worker do app (o mesmo código, banco e agendamento)
-name = "financas-girafa"
+# endereço sem o e-mail (financas-pessoais-app.pages.dev): um projeto do Pages que só repassa tudo pro Worker do app (o mesmo código, banco e agendamento)
+name = "financas-pessoais-app"
 pages_build_output_dir = "./saida"
 compatibility_date = "2026-11-01"
 

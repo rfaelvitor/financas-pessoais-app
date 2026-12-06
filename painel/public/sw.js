@@ -1,5 +1,5 @@
 // Guarda só a "casca" do app (html, js, css, imagens) pra abrir rápido. Os dados vêm sempre da API
-const VERSAO = 'painel-v58';
+const VERSAO = 'painel-v59';
 const CASCA = ['/', '/index.html', '/estilo.css', '/app.js', '/calc.js', '/lancamentos.js', '/xlsx.js', '/novo.js', '/chat.js', '/objetivos.js', '/campos.js', '/contas.js', '/avisos.js', '/widgets.js', '/gestos.js', '/demo.js', '/icones.js', '/abertura.js', '/abertura.css', '/movimento.js', '/notas.js', '/voltar.js', '/carteira.js', '/perfil.js', '/suporte.js', '/ocupado.js', '/sobrio.css', '/fixas.js', '/fixas-base.js', '/apresentacao.js', '/emoji.js', '/instalar.js', '/termos.html', '/vendor/echarts.min.js', '/manifest.webmanifest', '/img/icone-192.png', '/img/icone-512.png', '/img/icone.svg'];
 
 self.addEventListener('install', e => {
