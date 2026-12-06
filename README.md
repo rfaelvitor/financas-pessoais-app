@@ -9,7 +9,9 @@ App no ar: https://financas-pessoais-app.pages.dev
 ## O que tem
 
 - Painel do mês com saldo, gastos por categoria, evolução e previsão até o salário
-- Lançamentos lidos dos bancos sozinhos, com regras por lugar e sugestão de categoria por IA pro que é novo
+- Lançamentos lidos dos bancos sozinhos, com regras gerais e da pessoa e sugestão de categoria por IA pro que é novo
+- Leitura econômica: a cada 15 minutos só pergunta se o banco atualizou, e lê tudo quando atualizou
+- Admin com a saúde de cada conta (quanto entrou sozinho, saldo do app x bancos, formatos de transação novos)
 - Contas fixas com aviso de atraso, sugestão de assinatura nova e de assinatura que sumiu
 - Objetivos e metas de investimento, simulações e visão de casal (cada um com a sua conta, com lançamento que dá pra esconder)
 - Categorias, formas de pagamento e cashback que se atualizam com o uso, e hábitos que o app aprende sozinho

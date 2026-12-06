@@ -4,6 +4,21 @@ import { normalizar } from './texto.js';
 
 const API = 'https://api.pluggy.ai';
 const STATUS_RUINS = new Set(['LOGIN_ERROR', 'OUTDATED', 'WAITING_USER_INPUT', 'WAITING_USER_ACTION']);
+
+// marca de cada conexão: muda quando o Meu Pluggy atualiza o banco (ou quando o status da conexão muda)
+export const marcaItem = item => `${item?.lastUpdatedAt || item?.updatedAt || ''}|${String(item?.status || '').toUpperCase()}`;
+
+// a checagem barata: uma chamada por conexão. Diz quais mudaram desde a última leitura completa
+export async function conexoesMudaram(cli, conf, marcas = {}) {
+  const nomes = conf.nomes || {}, atuais = {};
+  for (const itemId of conf.itens) {
+    const item = await cli.item(itemId);
+    const st = String(item.status || '').toUpperCase();
+    if (STATUS_RUINS.has(st)) throw new PluggyReconectar(`a conexão do ${nomes[itemId] || itemId.slice(0, 8)} no Meu Pluggy está com status ${st}; reconecte em meu.pluggy.ai`);
+    atuais[itemId] = marcaItem(item);
+  }
+  return { atuais, mudou: conf.itens.some(id => atuais[id] !== marcas[id]) };
+}
 // código do banco (COMPE) e pedaços de nome que aparecem nas contas; o Meu Pluggy chega com o conector "MeuPluggy" pra todos
 const BANCOS = { 323: 'Mercado Pago', 542: 'InfinitePay', 237: 'Bradesco', 318: 'Banco BMG', 260: 'Nubank', 77: 'Inter', 341: 'Itaú', 33: 'Santander', 104: 'Caixa',
   336: 'C6 Bank', 380: 'PicPay', 290: 'PagBank', 212: 'Banco Original', 208: 'BTG Pactual', 102: 'XP', 655: 'Neon', 536: 'Neon', 748: 'Sicredi', 756: 'Sicoob',
@@ -150,7 +165,7 @@ function consentimento(item) {
 // extras (investimentos e faturas) não precisam vir a cada leitura: o plano grátis da Cloudflare deixa só 50 chamadas por execução
 export async function ler(cli, conf, hoje, dias, cartoes = {}, { extras = true } = {}) {
   const desde = new Date(new Date(`${hoje}T00:00:00Z`).getTime() - dias * 86400000).toISOString().slice(0, 10);
-  const nomes = conf.nomes || {}, txs = [], detalhe = {}, avisos = [], info = {}, contasCartao = [], itens = new Map();
+  const nomes = conf.nomes || {}, txs = [], detalhe = {}, avisos = [], info = {}, contasCartao = [], itens = new Map(), brutos = [];
   for (const itemId of conf.itens) {
     const item = await cli.item(itemId);
     itens.set(itemId, item);
@@ -164,7 +179,7 @@ export async function ler(cli, conf, hoje, dias, cartoes = {}, { extras = true }
     for (const conta of contas) {
       const inst = instituicao(conta, item, nomes);
       const brutas = await cli.transacoes(conta.id, desde, hoje);
-      const postadas = brutas.filter(t => String(t.status || 'POSTED').toUpperCase() === 'POSTED').map(t => paraTransacao(t, inst));
+      const postadas = brutas.filter(t => String(t.status || 'POSTED').toUpperCase() === 'POSTED').map(t => { brutos.push({ id: `plg:${t.id}`, inst, t, cartao: false }); return paraTransacao(t, inst); });
       txs.push(...postadas);
       if (conta.balance != null) detalhe[inst] = Math.round(((detalhe[inst] || 0) + Number(conta.balance)) * 100) / 100;
       info[inst] = { item: itemId, atualizado: item.lastUpdatedAt || item.updatedAt || null, transacoes: postadas.length };
@@ -194,6 +209,7 @@ export async function ler(cli, conf, hoje, dias, cartoes = {}, { extras = true }
           tx.id_antigo = tx.id;
           tx.id = `cc:${String(c.id).slice(0, 8)}:${tx.data}:${Math.round(Math.abs(tx.valor) * 100)}:${normalizar(tx.titulo).replace(/[^A-Z0-9]/g, '').slice(0, 14)}:${tx.parcela ? tx.parcela.join('-') : ''}`;
           txs.push(tx);
+          brutos.push({ id: tx.id, inst, t, cartao: true });
         }
       }
     } catch (e) { avisos.push(`Não consegui ler o cartão de crédito pela Pluggy (${String(e.message).slice(0, 100)}); tento de novo na próxima`); }
@@ -244,7 +260,7 @@ export async function ler(cli, conf, hoje, dias, cartoes = {}, { extras = true }
       }
     } catch (e) { avisos.push(`Não consegui ler as compras do cartão ${c.name || ''} (${String(e.message).slice(0, 80)})`); }
   }
-  return { txs, total, detalhe, avisos, info, investimentos, cartoes: cartoesInfo, cartaoTx, faturas };
+  return { txs, total, detalhe, avisos, info, investimentos, cartoes: cartoesInfo, cartaoTx, faturas, brutos, marcas: Object.fromEntries([...itens].map(([id, it]) => [id, marcaItem(it)])) };
 }
 
 const num = v => (v == null || v === '' || isNaN(Number(v)) ? null : Math.round(Number(v) * 100) / 100);

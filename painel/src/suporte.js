@@ -123,7 +123,7 @@ async function revisar(env, dono, c) {
 
 // ---------- chamado ----------
 const admins = env => ['rafael', ...String(env.ADMINS || '').split(',').map(s => s.trim()).filter(Boolean)];
-async function avisarAdmins(env, chave, titulo, texto, url) {
+export async function avisarAdmins(env, chave, titulo, texto, url) {
   for (const a of admins(env)) await avisar(env, a, { tipo: 'suporte', chave: `${chave}-${a}`, titulo, texto, url }).catch(() => {});
 }
 

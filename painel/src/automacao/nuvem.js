@@ -1,13 +1,15 @@
 import { lerAjustesFixas, naoLancarNoMes } from '../../public/fixas-base.js';
 import { segredoPluggy } from '../publico.js';
 // Leitura dos bancos: lê o Meu Pluggy de cada conta, decide cada lançamento pelas regras e grava no banco do app.
-// O agendamento roda a cada 15 min e pega uma conta que está há 2 horas sem leitura; tem também o botão "Atualizar agora"
+// O agendamento roda a cada 15 min, pega uma conta por vez e só lê tudo quando o banco atualizou; tem também o botão "Atualizar agora"
 import { transacao, normalizar, iso, nomeLimpo, chave as chaveDe } from './texto.js';
 import { processar, lancamentosFixos, removerDuplicadas } from './regras.js';
-import { cliente, ler, PluggyErro, PluggyReconectar } from './pluggy.js';
+import { cliente, ler, conexoesMudaram, PluggyErro, PluggyReconectar } from './pluggy.js';
 import { avisar } from '../push.js';
 import { rodarIa } from './chat.js';
 import { pixDePessoas } from './rateio.js';
+import { gravarAmostras } from './amostras.js';
+import { avisarAdmins } from '../suporte.js';
 
 const MES_PLANILHA = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const CATEGORIAS = ['Moradia', 'Transporte', 'Alimentação', 'Saúde / higiene', 'Lazer', 'Bem-estar / shopping', 'Educação', 'Outros'];
@@ -23,7 +25,7 @@ const PADRAO_CASHBACK = { 'InfinitePay Crédito': 1.5 };
 const cashbackDe = (forma, valor, tabela = PADRAO_CASHBACK) => { const p = Number(tabela?.[forma]) || 0; return p ? Math.round(valor * p) / 100 : 0; };
 
 async function cfgDe(env, dono) {
-  const q = await env.DB.prepare("SELECT chave, valor FROM config WHERE dono = ? AND chave IN ('automacao', 'pluggy_itens', 'nuvem_desde', 'base_app_copiada_em', 'cdi_percentual', 'cashback_formas', 'fixas_ajustes')").bind(dono).all();
+  const q = await env.DB.prepare("SELECT chave, valor FROM config WHERE dono = ? AND chave IN ('automacao', 'pluggy_itens', 'nuvem_desde', 'base_app_copiada_em', 'cdi_percentual', 'cashback_formas', 'fixas_ajustes', 'pluggy_marca')").bind(dono).all();
   const c = Object.fromEntries(q.results.map(r => [r.chave, r.valor]));
   return {
     automacao: c.automacao ? JSON.parse(c.automacao) : null,
@@ -31,6 +33,7 @@ async function cfgDe(env, dono) {
     desde: c.nuvem_desde || (c.base_app_copiada_em || '').slice(0, 10) || null,
     cdi: Number(String(c.cdi_percentual || '').replace(',', '.')) || null,
     fixasAjustes: lerAjustesFixas(c.fixas_ajustes),
+    marca: (() => { try { return JSON.parse(c.pluggy_marca || '{}'); } catch { return {}; } })(),
     cashback: (() => { try { return c.cashback_formas ? JSON.parse(c.cashback_formas) : PADRAO_CASHBACK; } catch { return PADRAO_CASHBACK; } })(),
   };
 }
@@ -73,7 +76,28 @@ export async function ajustarSaldo(env, dono, hoje, detalhe) {
     env.DB.prepare("DELETE FROM ajuste_saldo WHERE dono = ? AND base = 'app'").bind(dono),
     env.DB.prepare("INSERT INTO ajuste_saldo (dono, base, linha, valor, saldo_real) VALUES (?, 'app', 1, ?, ?)").bind(dono, valor, real),
   ]);
+  await vigiarSaldo(env, dono, hoje, real).catch(e => console.log('saude saldo', e.message));
   return { real, valor };
+}
+
+// saúde da conta: a mesma conta, mas pela data em que o dinheiro mexeu de verdade (salário e cofrinho que contam
+// pro mês seguinte não fazem a diferença pular). Ela pode ser qualquer valor; o que importa é ela ficar parada.
+// Um salto de um dia pro outro quer dizer lançamento faltando, sobrando ou duplicado, e o admin fica sabendo
+async function vigiarSaldo(env, dono, hoje, real) {
+  const c = await env.DB.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN tipo = 'ENTRADA' THEN valor END), 0) - COALESCE(SUM(CASE WHEN tipo = 'SAÍDA' THEN valor END), 0)
+      - COALESCE(SUM(CASE WHEN categoria = 'Investimento' THEN valor END), 0) + COALESCE(SUM(CASE WHEN categoria IN ('Resgate', 'Rendimentos') THEN valor END), 0) AS calc
+    FROM lancamentos WHERE dono = ? AND base = 'app' AND ano = ? AND COALESCE(forma, '') <> 'Dinheiro' AND COALESCE(data_real, data) <= ?`).bind(dono, Number(hoje.slice(0, 4)), hoje).first();
+  const dif = Math.round((real - (c?.calc || 0)) * 100) / 100;
+  const ant = await env.DB.prepare('SELECT dia, diferenca FROM saude_contas WHERE dono = ? AND dia < ? ORDER BY dia DESC LIMIT 1').bind(dono, hoje).first();
+  await env.DB.prepare('INSERT INTO saude_contas (dono, dia, diferenca, real) VALUES (?, ?, ?, ?) ON CONFLICT (dono, dia) DO UPDATE SET diferenca = excluded.diferenca, real = excluded.real').bind(dono, hoje, dif, real).run();
+  if (!ant || ant.dia.slice(0, 4) !== hoje.slice(0, 4) || (new Date(hoje) - new Date(ant.dia)) / 864e5 > 3) return;
+  const salto = Math.round((dif - ant.diferenca) * 100) / 100;
+  if (Math.abs(salto) < Math.max(30, Math.abs(real) * 0.01)) return;
+  const nome = (await env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'nome'").bind(dono).first())?.valor || dono;
+  const brl = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  await avisarAdmins(env, `saldo|${dono}|${hoje}`, `Saldo de ${nome} se afastou do banco`,
+    `${salto > 0 ? 'O banco tem' : 'O app conta'} ${brl(Math.abs(salto))} a mais desde ${ant.dia.split('-').reverse().join('/')}. Pode ser lançamento faltando ou duplicado.`, '/#admin');
 }
 
 async function guardarConfig(env, dono, chave, valor) {
@@ -151,7 +175,19 @@ export async function sincronizar(env, dono, origem = 'agendada', agora = new Da
     // investimentos e faturas mudam pouco: só a cada 6 horas (ou na primeira leitura)
     const extrasEm = (await env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'nuvem_extras_em'").bind(dono).first())?.valor;
     const extras = !conferir && (!jaLeu || !extrasEm || agora - new Date(extrasEm) > 6 * 3600000);
-    const lido = await ler(cliente(id, sec, fetch, env.PLUGGY_API || undefined), conf.itens, hoje, dias, conf.automacao.cartoes || {}, { extras });
+    const cli = cliente(id, sec, fetch, env.PLUGGY_API || undefined);
+    // o Meu Pluggy atualiza cada banco uma vez por dia, numa hora que não dá pra saber. O agendamento só pergunta
+    // se alguma conexão mudou (uma chamada por banco) e faz a leitura completa quando mudou, ou se faz 24h sem ler
+    if (origem === 'agendada' && !conferir && jaLeu && conf.marca.lido_em && agora - new Date(conf.marca.lido_em) < 24 * 3600000) {
+      const { mudou } = await conexoesMudaram(cli, conf.itens, conf.marca.itens || {});
+      if (!mudou) {
+        const resumo = { sem_novidade: true, novos: 0, revisar: 0, lidas: 0 };
+        await guardarConfig(env, dono, 'ultima_execucao_nuvem', JSON.stringify({ quando: new Date().toISOString(), status: 'ok', novos: 0 }));
+        await fechar('ok', resumo);
+        return { ok: true, ...resumo };
+      }
+    }
+    const lido = await ler(cli, conf.itens, hoje, dias, conf.automacao.cartoes || {}, { extras });
     if (extras) await guardarConfig(env, dono, 'nuvem_extras_em', agora.toISOString());
     // conta fixa parada ou pulada no mês não é lançada no dia 1
     const cfg = { ...conf.automacao, cdi: conf.cdi, naoLancar: naoLancarNoMes(conf.fixasAjustes, hoje.slice(0, 7)) };
@@ -160,7 +196,7 @@ export async function sincronizar(env, dono, origem = 'agendada', agora = new Da
     const txs = lido.txs.map(transacao);
 
     const [vistosQ, aprendQ, existQ, mesQ, exemplosQ] = await env.DB.batch([
-      env.DB.prepare('SELECT tx_id FROM nuvem_vistos WHERE dono = ?').bind(dono),
+      env.DB.prepare('SELECT tx_id, status, motivo FROM nuvem_vistos WHERE dono = ?').bind(dono),
       env.DB.prepare('SELECT chave, categoria, descricao, origem FROM aprendizado WHERE dono = ?').bind(dono),
       env.DB.prepare("SELECT id, data, valor, categoria, descricao, forma, tipo, origem FROM lancamentos WHERE dono = ? AND base = 'app' AND (origem IS NULL OR origem NOT IN ('pluggy', 'fixo')) AND data >= ?").bind(dono, conferir ? iso(new Date(new Date(`${inicioConf}T00:00:00Z`).getTime() - 6 * 86400000)) : iso(new Date(new Date(`${hoje}T00:00:00Z`).getTime() - (DIAS_LEITURA + 3) * 86400000))),
       env.DB.prepare("SELECT descricao FROM lancamentos WHERE dono = ? AND base = 'app' AND data >= ?").bind(dono, `${hoje.slice(0, 7)}-01`),
@@ -209,14 +245,17 @@ export async function sincronizar(env, dono, origem = 'agendada', agora = new Da
       return linhas.get(ano);
     };
     const ops = [];
+    // quando a regra muda o mês (salário e cofrinho do fim do mês), a data em que o dinheiro mexeu fica guardada
+    const dataTx = new Map(lido.txs.map(t => [t.id, t.data]));
     for (const lc of res.lancamentos) {
       const ano = Number(lc.data.slice(0, 4)), tipo = tipoDe(lc.categoria);
+      const real = lc.fonte === 'fixo' ? null : dataTx.get(lc.origem[0]);
       const ext = lc.fonte === 'fixo' ? lc.motivo : (lc.origem[0] || null);
-      ops.push(env.DB.prepare(`INSERT INTO lancamentos (dono, base, ano, linha, data, mes, categoria, tipo, forma, descricao, valor, cashback, origem, ext_id, revisar, sugerido, opcoes, chave, criado_em, alterado_em)
-        VALUES (?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+      ops.push(env.DB.prepare(`INSERT INTO lancamentos (dono, base, ano, linha, data, mes, categoria, tipo, forma, descricao, valor, cashback, origem, ext_id, revisar, sugerido, opcoes, chave, criado_em, alterado_em, data_real)
+        VALUES (?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
         .bind(dono, ano, await proxLinha(ano), lc.data, MES_PLANILHA[Number(lc.data.slice(5, 7)) - 1], lc.categoria, tipo, lc.forma, lc.descricao, lc.valor,
           tipo === 'SAÍDA' ? cashbackDe(lc.forma, lc.valor, conf.cashback) : 0, lc.fonte === 'fixo' ? 'fixo' : 'pluggy', ext,
-          lc.revisar || lc.sugerido ? (lc.motivo || 'confira') : null, lc.sugerido ? 1 : 0, lc.opcoes?.length ? JSON.stringify(lc.opcoes) : null, lc.chave || null, agoraIso, agoraIso));
+          lc.revisar || lc.sugerido ? (lc.motivo || 'confira') : null, lc.sugerido ? 1 : 0, lc.opcoes?.length ? JSON.stringify(lc.opcoes) : null, lc.chave || null, agoraIso, agoraIso, real && real !== lc.data ? real : null));
     }
     const visto = (id, status, motivo) => env.DB.prepare('INSERT INTO nuvem_vistos (dono, tx_id, status, motivo, quando) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(dono, id, status, String(motivo || '').slice(0, 200), agoraIso);
     for (const lc of res.lancamentos) for (const id of lc.fonte === 'fixo' ? [lc.motivo] : lc.origem) ops.push(visto(id, 'lancada', lc.descricao));
@@ -294,6 +333,8 @@ export async function sincronizar(env, dono, origem = 'agendada', agora = new Da
         .bind(dono, t.tx_id, t.cartao_id, t.data, t.descricao, t.valor, t.parcela_n, t.parcela_total, t.bill_id, t.status));
       for (const f of lido.faturas || []) ops.push(env.DB.prepare('INSERT OR REPLACE INTO cartao_faturas (dono, bill_id, cartao_id, vencimento, total) VALUES (?, ?, ?, ?, ?)').bind(dono, f.bill_id, f.cartao_id, f.vencimento, f.total));
     }
+    // formatos de transação de cada banco, sem dado pessoal (Admin e testes)
+    ops.push(...gravarAmostras(env, dono, lido.brutos || [], res, cfg.titular || [], agoraIso, new Map(vistosQ.results.map(r => [r.tx_id, [r.status, r.motivo]]))));
     for (let i = 0; i < ops.length; i += 80) await env.DB.batch(ops.slice(i, i + 80));
     await ajustarSaldo(env, dono, hoje, lido.detalhe).catch(e => console.log('ajuste', e.message));
 
@@ -303,6 +344,15 @@ export async function sincronizar(env, dono, origem = 'agendada', agora = new Da
       lidas: txs.length, bancos: lido.info, avisos: lido.avisos,
     };
     await guardarConfig(env, dono, 'ultima_execucao_nuvem', JSON.stringify({ quando: agoraIso, status: 'ok', novos: resumo.novos }));
+    if (lido.marcas) await guardarConfig(env, dono, 'pluggy_marca', JSON.stringify({ itens: lido.marcas, lido_em: agoraIso }));
+    // conta nova que trouxe planilha: depois da primeira leitura, a conferência de 3 meses roda sozinha na próxima rodada
+    if (!jaLeu && !conferir) {
+      const [imp, feita] = await env.DB.batch([
+        env.DB.prepare("SELECT 1 FROM lancamentos WHERE dono = ? AND origem = 'importado' LIMIT 1").bind(dono),
+        env.DB.prepare("SELECT 1 FROM config WHERE dono = ? AND chave IN ('conferencia', 'conferir_pendente') LIMIT 1").bind(dono),
+      ]);
+      if (imp.results.length && !feita.results.length) await guardarConfig(env, dono, 'conferir_pendente', agoraIso);
+    }
     await fechar('ok', resumo);
     await avisosDepois(env, dono, hoje, resumo, exec.id).catch(e => console.log('avisos', e.message));
     return { ok: true, ...resumo };

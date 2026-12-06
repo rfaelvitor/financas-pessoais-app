@@ -526,7 +526,7 @@ export function montarHabitos(el) {
   const linhaLP = (tipo, x, i) => `<li data-tipo="${tipo}" data-i="${i}">
       <input data-k="texto" value="${esc(x.texto)}" placeholder="${tipo === 'pessoas' ? 'nome como aparece no Pix' : 'como aparece no extrato (vírgula separa)'}" aria-label="Texto no extrato">
       <select data-k="categoria" aria-label="Categoria">${opt(cats, x.categoria || (tipo === 'pessoas' ? 'Outros' : ''))}</select>
-      <input data-k="descricao" value="${esc(x.descricao)}" placeholder="${tipo === 'pessoas' ? 'ex: aluguel, dividir com rafa' : 'ex: mercado, posto'}" aria-label="Como chamar">
+      <input data-k="descricao" value="${esc(x.descricao)}" placeholder="${tipo === 'pessoas' ? 'ex: aluguel, diarista, dividir conta' : 'ex: mercado, posto'}" aria-label="Como chamar">
       <button type="button" class="ic-btn" data-tirar aria-label="Tirar">${icone('x', 16)}</button>
       ${x.pergunta ? '<small class="hab-obs">o app pergunta o que foi</small>' : ''}</li>`;
   const linhaF = (x, i) => `<li data-tipo="fixos" data-i="${i}">
@@ -568,6 +568,7 @@ export function montarHabitos(el) {
       salAp && `Salário de <b>${ctx.moeda(salAp.valor)}</b>, visto em ${salAp.meses} ${salAp.meses === 1 ? 'mês' : 'meses'}`,
       apr.correcoes?.n && `<b>${apr.correcoes.n}</b> ${apr.correcoes.n === 1 ? 'lugar ou pessoa aprendido' : 'lugares e pessoas aprendidos'} com as suas correções`,
       st.fixos.length && `<b>${st.fixos.length}</b> ${st.fixos.length === 1 ? 'conta fixa' : 'contas fixas'}`,
+      apr.gerais && `<b>${apr.gerais}</b> tipos de lugar comuns pra todo mundo (mercado, posto, farmácia, streaming, delivery)`,
     ].filter(Boolean);
     el.innerHTML = `
       ${sabe.length ? `<section class="hab-sabe"><h3>${icone('sparkles', 18)}O que o app já sabe</h3><ul>${sabe.map(t => `<li>${icone('check', 15)}<span>${t}</span></li>`).join('')}</ul>
@@ -745,9 +746,11 @@ export async function montarAdmin() {
         <div class="adm-cab"><b>${esc(u.nome || u.email)}</b><small>${esc(u.email)} · ${esc(u.dono)}</small>${u.bloqueado ? '<span class="pill-p">pausada</span>' : ''}</div>
         <div class="adm-num"><span>${u.lancamentos} lançamentos</span><span>${u.bancos} bancos${u.bancos && !u.tem_chave && u.dono !== 'rafael' ? ' (sem chave)' : ''}</span><span>${u.aparelhos} aparelhos</span><span>IA hoje ${u.chat_hoje}/${lc}</span><span>áudio ${u.audio_hoje}/${la}</span></div>
         <div class="adm-num"><span>entrou ${quando(u.criado_em) || '-'}</span><span>último acesso ${quando(u.ultimo_acesso) || '-'}</span><span>${leu}</span>${u.boas_vindas_em ? '' : '<span>boas-vindas pendentes</span>'}</div>
+        ${linhaSaude(u.saude)}
         <div class="linha-acao"><button type="button" class="botao claro peq" data-ajustar>Ajustar</button>
           ${u.dono === conta.info?.eu?.dono ? '' : `<button type="button" class="botao claro peq ${u.bloqueado ? '' : 'perigo-claro'}" data-pausar>${u.bloqueado ? 'Reativar' : 'Pausar'}</button>`}</div></li>`;
-    }).join('')}</ul>`;
+    }).join('')}</ul><div id="adm-formatos"></div>`;
+  montarFormatos();
   for (const li of el.querySelectorAll('.adm-u')) {
     const u = us.find(x => x.dono === li.dataset.dono);
     const salvar = async (mud, msg) => {
@@ -760,6 +763,33 @@ export async function montarAdmin() {
     };
     li.querySelector('[data-ajustar]').onclick = () => ajustarUsuario(u, salvar);
   }
+}
+
+// saúde da leitura de uma conta: quanto entrou sozinho, o que espera revisão, se o saldo acompanha o banco e formatos novos
+function linhaSaude(sd) {
+  if (!sd || !(sd.total || sd.maior_salto || sd.formatos_novos || sd.observacao)) return '';
+  const auto = sd.total ? Math.round((1 - sd.revisados / sd.total) * 100) : null;
+  const itens = [
+    sd.observacao ? '<span class="pill-p obs">em observação</span>' : '',
+    auto != null ? `<span>${auto}% sozinho em 30 dias</span>` : '',
+    sd.pendentes ? `<span>${sd.pendentes} pra revisar</span>` : '',
+    sd.saltos ? `<span class="erro-txt">saldo pulou ${sd.saltos}x na semana (até ${dinheiroBr(sd.maior_salto)})</span>` : sd.dias >= 2 ? '<span>saldo acompanhando o banco</span>' : '',
+    sd.formatos_novos ? `<span class="erro-txt">${sd.formatos_novos} ${sd.formatos_novos === 1 ? 'formato novo' : 'formatos novos'}</span>` : '',
+  ].filter(Boolean);
+  return `<div class="adm-num adm-saude">${itens.join('')}</div>`;
+}
+const dinheiroBr = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+// formatos de transação que os bancos mandaram pela primeira vez: é por aqui que conta nova traz surpresa
+async function montarFormatos() {
+  const el = document.getElementById('adm-formatos');
+  if (!el) return;
+  let f;
+  try { f = await pedir('/api/admin/formatos'); } catch { el.innerHTML = ''; return; }
+  el.innerHTML = `<details class="adm-formatos"${f.novos.length ? ' open' : ''}><summary><b>Formatos dos bancos</b><small>${f.total} conhecidos em ${f.bancos} ${f.bancos === 1 ? 'banco' : 'bancos'} · ${f.novos.length} ${f.novos.length === 1 ? 'novo' : 'novos'} em 2 semanas</small></summary>
+    <p class="dica">Cada formato é um jeito de um banco mandar um tipo de transação, sem valor nem nome. Formato novo é onde aparece surpresa: confira se o que o app decidiu faz sentido.</p>
+    ${f.novos.length ? `<ul class="adm-fmt">${f.novos.map(x => `<li><div><b>${esc(x.instituicao)}</b> <small>${x.cartao ? 'cartão' : 'conta'} · ${x.exemplo.amount < 0 ? 'saída' : 'entrada'}${x.exemplo.operationType ? ` · ${esc(x.exemplo.operationType)}` : ''}</small></div>
+      <code>${esc(x.exemplo.description || '(sem descrição)')}</code><small>${esc(x.decisao || '')} · ${x.contas} ${x.contas === 1 ? 'conta' : 'contas'} · visto ${x.vezes}x desde ${quando(x.primeira)}</small></li>`).join('')}</ul>` : '<p class="dica">Nenhum formato novo.</p>'}</details>`;
 }
 
 function ajustarUsuario(u, salvar) {

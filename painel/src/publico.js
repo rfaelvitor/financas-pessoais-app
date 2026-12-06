@@ -1,3 +1,4 @@
+import { REGRAS_GERAIS } from './automacao/regras.js';
 // Conta de cada pessoa: cadastro aberto, boas-vindas, bancos pelo Meu Pluggy dela, importar planilha,
 // exportar e excluir, limite de uso e o painel do admin. Um app só pra todo mundo: o que muda no código vale pra todos
 import { cliente, instituicao, nomeGenerico } from './automacao/pluggy.js';
@@ -132,7 +133,7 @@ async function salvarBancos(env, dono, perfil, c) {
   ];
   if (!temAuto) {
     // regras padrão de quem está começando: o resto o app aprende com as revisões
-    const auto = { data_inicial: desde, fixos: [], regras: REGRAS_COMUNS.map(r => ({ ...r })), titular: nome ? [nome] : [], excecoes_propria: [], valor_minimo: 0.5, cartoes: { lancar: true } };
+    const auto = { data_inicial: desde, fixos: [], regras: [], titular: nome ? [nome] : [], excecoes_propria: [], valor_minimo: 0.5, cartoes: { lancar: true } };
     ops.push(env.DB.prepare("INSERT INTO config (dono, chave, valor) VALUES (?, 'automacao', ?)").bind(dono, JSON.stringify(auto)));
     ops.push(env.DB.prepare("INSERT INTO config (dono, chave, valor) VALUES (?, 'nuvem_desde', ?) ON CONFLICT (dono, chave) DO UPDATE SET valor = excluded.valor").bind(dono, desde));
   }
@@ -219,12 +220,57 @@ async function listarUsuarios(env) {
       (SELECT COALESCE(SUM(n), 0) FROM uso u WHERE u.dono = a.dono AND u.dia = ? AND u.tipo = 'chat') AS chat_hoje,
       (SELECT COALESCE(SUM(n), 0) FROM uso u WHERE u.dono = a.dono AND u.dia = ? AND u.tipo = 'audio') AS audio_hoje
     FROM acessos a LEFT JOIN perfis p ON p.dono = a.dono ORDER BY p.ultimo_acesso DESC`).bind(hojeBr(), hojeBr()).all();
+  const saude = await saudeDasContas(env);
   return q.results.map(u => {
     const [st, quando] = String(u.leitura || '').split('|');
     let nItens = 0;
     try { nItens = JSON.parse(u.itens || '{}').itens?.length || 0; } catch { /* sem itens */ }
-    return { ...u, itens: undefined, leitura: u.leitura ? { status: st, quando } : null, bancos: nItens, flags: u.flags ? JSON.parse(u.flags) : {} };
+    return { ...u, itens: undefined, leitura: u.leitura ? { status: st, quando } : null, bancos: nItens, flags: u.flags ? JSON.parse(u.flags) : {}, saude: saude[u.dono] || null };
   });
+}
+
+// a linha de saúde de cada conta no Admin: quanto entrou sozinho, o que espera revisão, se o saldo do app
+// acompanha o dos bancos e quantos formatos de transação nunca vistos apareceram. Tudo contagem, nada de conteúdo
+async function saudeDasContas(env) {
+  const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), d7 = new Date(Date.now() - 7 * 864e5).toISOString();
+  const [lanc, saldo, formatos, primeira] = await env.DB.batch([
+    env.DB.prepare(`SELECT dono, COUNT(*) AS total, SUM(CASE WHEN sugerido = 1 OR revisar IS NOT NULL THEN 1 ELSE 0 END) AS revisados,
+        SUM(CASE WHEN revisar IS NOT NULL THEN 1 ELSE 0 END) AS pendentes
+      FROM lancamentos WHERE base = 'app' AND origem = 'pluggy' AND data >= ? GROUP BY dono`).bind(d30),
+    env.DB.prepare("SELECT dono, dia, diferenca FROM saude_contas WHERE dia >= date('now', '-8 days') ORDER BY dono, dia"),
+    env.DB.prepare(`SELECT c.dono, COUNT(*) AS n FROM amostras_contas c JOIN amostras_banco b ON b.assinatura = c.assinatura
+      WHERE c.quando >= ? AND b.primeira >= ? GROUP BY c.dono`).bind(d7, d7),
+    env.DB.prepare("SELECT dono, MIN(fim) AS fim FROM nuvem_execucoes WHERE status = 'ok' GROUP BY dono"),
+  ]);
+  const out = {};
+  const de = dono => (out[dono] ||= { total: 0, revisados: 0, pendentes: 0, saltos: 0, maior_salto: 0, formatos_novos: 0, observacao: false });
+  for (const r of lanc.results) Object.assign(de(r.dono), { total: r.total, revisados: r.revisados, pendentes: r.pendentes });
+  // quanto a diferença entre app e bancos pulou de um dia pro outro na última semana
+  const porDono = {};
+  for (const r of saldo.results) (porDono[r.dono] ||= []).push(r);
+  for (const [dono, ds] of Object.entries(porDono)) {
+    const x = de(dono);
+    x.dias = ds.length;
+    for (let i = 1; i < ds.length; i++) {
+      const salto = Math.abs(ds[i].diferenca - ds[i - 1].diferenca);
+      if (salto >= 30) x.saltos++;
+      x.maior_salto = Math.max(x.maior_salto, Math.round(salto * 100) / 100);
+    }
+  }
+  for (const r of formatos.results) de(r.dono).formatos_novos = r.n;
+  // conta nova fica em observação nas duas primeiras semanas depois da primeira leitura boa
+  for (const r of primeira.results) if (r.fim && Date.now() - new Date(r.fim) < 14 * 864e5) de(r.dono).observacao = true;
+  return out;
+}
+
+// formatos de transação que apareceram pela primeira vez (em qualquer conta) nos últimos 14 dias
+async function formatosNovos(env) {
+  const desde = new Date(Date.now() - 14 * 864e5).toISOString();
+  const q = await env.DB.prepare(`SELECT b.assinatura, b.instituicao, b.cartao, b.exemplo, b.decisao, b.vezes, b.primeira,
+      (SELECT COUNT(*) FROM amostras_contas c WHERE c.assinatura = b.assinatura) AS contas
+    FROM amostras_banco b WHERE b.primeira >= ? ORDER BY b.primeira DESC LIMIT 80`).bind(desde).all();
+  const total = await env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT instituicao) AS bancos FROM amostras_banco').first();
+  return { total: total?.n || 0, bancos: total?.bancos || 0, novos: q.results.map(r => ({ ...r, exemplo: JSON.parse(r.exemplo) })) };
 }
 
 // ---------- rotas ----------
@@ -232,26 +278,7 @@ async function listarUsuarios(env) {
 // lugares (texto do extrato -> categoria e nome), pessoas de Pix, contas fixas e outros nomes dela no banco.
 // Ficam dentro da config "automacao", a mesma que o leitor dos bancos usa
 const curtoTxt = (v, n) => String(v ?? '').trim().slice(0, n);
-// lugares comuns no Brasil: conta nova já começa com eles (dá pra mudar em Seus hábitos)
-const pergCompra = { perguntar: true, pergunta: 'O que você comprou?' };
-export const REGRAS_COMUNS = [
-  { contem: ['IFOOD CLUB'], categoria: 'Alimentação', descricao: 'ifood club - assinatura' },
-  { contem: ['IFOOD', 'IFD*'], categoria: 'Alimentação', descricao: 'ifood', perguntar: true, pergunta: 'O que foi esse iFood?' },
-  { contem: ['MCDONALD', 'MC DONALD', 'ARCOS DOURADOS'], categoria: 'Alimentação', descricao: 'mc donalds' },
-  { contem: ['SUPERMERC', 'ATACAD', 'ASSAI', 'CARREFOUR', 'GIASSI', 'CONDOR', 'ANGELONI', 'BISTEK', 'KOMPRAO'], categoria: 'Alimentação', descricao: 'mercado' },
-  { contem: ['PANIFICADORA', 'PADARIA'], categoria: 'Alimentação', descricao: 'padaria' },
-  { contem: ['ACAI'], categoria: 'Alimentação', descricao: 'açaí' },
-  { contem: ['AUTO POSTO', 'AUTOPOSTO', 'POSTO ', 'COMBUSTIV', 'SHELL', 'IPIRANGA'], categoria: 'Transporte', descricao: 'gasolina' },
-  { contem: ['UBER', '99APP', '99 TECNOLOGIA'], categoria: 'Transporte', descricao: 'uber' },
-  { contem: ['ESTACIONAMENTO', 'ESTAPAR'], categoria: 'Transporte', descricao: 'estacionamento' },
-  { contem: ['DROGARIA', 'FARMACIA', 'PANVEL', 'DROGA RAIA', 'DROGASIL', 'PAGUE MENOS'], categoria: 'Saúde / higiene', descricao: 'farmácia' },
-  { contem: ['NETFLIX', 'SPOTIFY', 'DISNEY', 'PRIME VIDEO', 'HBO MAX', 'YOUTUBE PREMIUM', 'GLOBOPLAY'], categoria: 'Lazer', descricao: 'streaming' },
-  { contem: ['INGRESSO.COM', 'CINEMARK', 'CINEPOLIS'], categoria: 'Lazer', descricao: 'cinema' },
-  { contem: ['BYTEDANCE', 'TIKTOK'], categoria: 'Bem-estar / shopping', descricao: 'compra - tiktok shop', ...pergCompra },
-  { contem: ['MERCADOLIVRE', 'MERCADO LIVRE'], categoria: 'Bem-estar / shopping', descricao: 'compra - mercado livre', ...pergCompra },
-  { contem: ['SHOPEE'], categoria: 'Bem-estar / shopping', descricao: 'compra - shopee', ...pergCompra },
-  { contem: ['AMAZON', 'SHEIN', 'ALIEXPRESS', 'TEMU', 'MAGALU', 'AMERICANAS'], categoria: 'Bem-estar / shopping', descricao: 'compra online', ...pergCompra },
-];
+// as regras gerais ficam no motor (regras.js) e valem pra todo mundo; aqui só as da pessoa
 async function automacaoDe(env, dono) {
   const r = await env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'automacao'").bind(dono).first();
   return r ? JSON.parse(r.valor) : null;
@@ -287,12 +314,12 @@ async function aprendidoDe(env, dono, querSalario) {
     const desc = String(ls[0].descricao || '').trim();
     salario = { valor: ls[0].valor, descricao: desc && desc === desc.toUpperCase() ? desc.toLowerCase() : desc || 'salário', meses: meses.size };
   }
-  return { salario, correcoes: { n: ap.results.length, exemplos: ap.results.slice(0, 10).map(r => ({ texto: r.chave, categoria: r.categoria, descricao: r.descricao || '' })) } };
+  return { salario, gerais: REGRAS_GERAIS.length, correcoes: { n: ap.results.length, exemplos: ap.results.slice(0, 10).map(r => ({ texto: r.chave, categoria: r.categoria, descricao: r.descricao || '' })) } };
 }
 const termos = t => String(t || '').split(/\s*[,;]\s*/).map(x => x.trim().toUpperCase().slice(0, 40)).filter(x => x.length >= 2).slice(0, 12);
 const numBr = v => { const n = Number(String(v ?? '').replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
 export async function salvarHabitos(env, dono, c) {
-  const a = await automacaoDe(env, dono) || { data_inicial: agora().slice(0, 10), fixos: [], regras: REGRAS_COMUNS.map(r => ({ ...r })), titular: [], excecoes_propria: [], valor_minimo: 0.5, cartoes: { lancar: true } };
+  const a = await automacaoDe(env, dono) || { data_inicial: agora().slice(0, 10), fixos: [], regras: [], titular: [], excecoes_propria: [], valor_minimo: 0.5, cartoes: { lancar: true } };
   const velhasR = a.regras || [], velhasF = a.fixos || [];
   const regra = (x, tipo) => {
     const orig = Number.isInteger(x.i) && velhasR[x.i] ? velhasR[x.i] : {};
@@ -346,7 +373,7 @@ export async function salvarHabitos(env, dono, c) {
 
 export async function rotasPublico(req, env, url, { eu, email, perfil, admin }) {
   const p = url.pathname, m = req.method;
-  const minhas = ['/api/perfil', '/api/bancos', '/api/importar', '/api/conta', '/api/admin/usuarios', '/api/admin/ia', '/api/habitos'];
+  const minhas = ['/api/perfil', '/api/bancos', '/api/importar', '/api/conta', '/api/admin/usuarios', '/api/admin/ia', '/api/admin/formatos', '/api/habitos'];
   if (!minhas.some(r => p === r || p.startsWith(`${r}/`))) return null;
   // só lê o corpo das rotas daqui: as outras ainda vão precisar dele
   const corpo = m === 'POST' || m === 'PUT' || m === 'DELETE' ? await req.json().catch(() => ({})) : {};
@@ -385,6 +412,7 @@ export async function rotasPublico(req, env, url, { eu, email, perfil, admin }) 
   if (p.startsWith('/api/admin')) {
     if (!admin) return json({ erro: 'só o administrador' }, 403);
     if (p === '/api/admin/usuarios' && m === 'GET') return json({ usuarios: await listarUsuarios(env) });
+    if (p === '/api/admin/formatos' && m === 'GET') return json(await formatosNovos(env));
     // gasto estimado da cota grátis de IA nos últimos 14 dias (a conta toda divide 10.000 neurons por dia)
     if (p === '/api/admin/ia' && m === 'GET') {
       const desde = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);

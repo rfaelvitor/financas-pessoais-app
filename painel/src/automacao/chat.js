@@ -275,7 +275,7 @@ export function validarAcoes(lista, { fixas = [], categorias = CATEGORIAS, forma
   return out;
 }
 
-// "o pix do jean foi almoço com a gi": acha quais lançamentos a pessoa quis dizer e o que mudar em cada um.
+// "o pix do jean foi almoço do trabalho": acha quais lançamentos a pessoa quis dizer e o que mudar em cada um.
 // Um áudio pode corrigir vários de uma vez. A IA só escolhe e reescreve; o app mostra antes e depois e só grava no Confirmar
 export async function entenderAjuste(env, texto, { candidatos = [], categorias = CATEGORIAS, exemplos = [], hoje = isoBr() } = {}) {
   if (!env.AI || !candidatos.length) return [];

@@ -11,8 +11,8 @@ const titulo = s => s.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (m, a, b) => a
 const capitalizar = s => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s);
 
 export function competencia(d, corte = 25, inicio = 5) {
-  // lançamento de fim de mês conta pro mês seguinte, como já era na planilha
-  if (dia(d) >= corte) return proximoMes(d);
+  // lançamento de fim de mês conta pro mês seguinte, quando a conta usa esse hábito (cfg.competencia)
+  if (corte && dia(d) >= corte) return proximoMes(d);
   if (dia(d) <= inicio) return primeiroDia(d);
   return d;
 }
@@ -86,8 +86,29 @@ function parcelasSeguintes(lc, tx) {
   return out;
 }
 
+// regras gerais: lugares comuns no Brasil, iguais pra todas as contas. Vêm depois das regras da pessoa
+// (o que ela ensinou vale mais) e não ficam copiadas na config de ninguém, então melhorar aqui chega em todo mundo
+const pergCompra = { perguntar: true, pergunta: 'O que você comprou?' };
+export const REGRAS_GERAIS = [
+  { contem: ['IFOOD CLUB'], categoria: 'Alimentação', descricao: 'ifood club - assinatura' },
+  { contem: ['IFOOD', 'IFD*'], categoria: 'Alimentação', descricao: 'ifood', perguntar: true, pergunta: 'O que foi esse iFood?' },
+  { contem: ['MCDONALD', 'MC DONALD', 'ARCOS DOURADOS'], categoria: 'Alimentação', descricao: 'mc donalds' },
+  { contem: ['SUPERMERC', 'ATACAD', 'ASSAI', 'CARREFOUR', 'GIASSI', 'CONDOR', 'ANGELONI', 'BISTEK', 'KOMPRAO'], categoria: 'Alimentação', descricao: 'mercado' },
+  { contem: ['PANIFICADORA', 'PADARIA'], categoria: 'Alimentação', descricao: 'padaria' },
+  { contem: ['ACAI'], categoria: 'Alimentação', descricao: 'açaí' },
+  { contem: ['AUTO POSTO', 'AUTOPOSTO', 'POSTO ', 'COMBUSTIV', 'SHELL', 'IPIRANGA'], categoria: 'Transporte', descricao: 'gasolina' },
+  { contem: ['UBER', '99APP', '99 TECNOLOGIA'], categoria: 'Transporte', descricao: 'uber' },
+  { contem: ['ESTACIONAMENTO', 'ESTAPAR'], categoria: 'Transporte', descricao: 'estacionamento' },
+  { contem: ['DROGARIA', 'FARMACIA', 'PANVEL', 'DROGA RAIA', 'DROGASIL', 'PAGUE MENOS'], categoria: 'Saúde / higiene', descricao: 'farmácia' },
+  { contem: ['NETFLIX', 'SPOTIFY', 'DISNEY', 'PRIME VIDEO', 'HBO MAX', 'YOUTUBE PREMIUM', 'GLOBOPLAY'], categoria: 'Lazer', descricao: 'streaming' },
+  { contem: ['INGRESSO.COM', 'CINEMARK', 'CINEPOLIS'], categoria: 'Lazer', descricao: 'cinema' },
+  { contem: ['BYTEDANCE', 'TIKTOK'], categoria: 'Bem-estar / shopping', descricao: 'compra - tiktok shop', ...pergCompra },
+  { contem: ['MERCADOLIVRE', 'MERCADO LIVRE'], categoria: 'Bem-estar / shopping', descricao: 'compra - mercado livre', ...pergCompra },
+  { contem: ['SHOPEE'], categoria: 'Bem-estar / shopping', descricao: 'compra - shopee', ...pergCompra },
+  { contem: ['AMAZON', 'SHEIN', 'ALIEXPRESS', 'TEMU', 'MAGALU', 'AMERICANAS'], categoria: 'Bem-estar / shopping', descricao: 'compra online', ...pergCompra },
+];
 function regraConfig(cfg, tx) {
-  for (const r of cfg.regras) {
+  for (const r of [...(cfg.regras || []), ...(cfg.regras_gerais === false ? [] : REGRAS_GERAIS)]) {
     if (contem(tx.norm, r.contem)) return [r.categoria, r.descricao.replace('{nome}', nomeLimpo(tx.titulo).toLowerCase())];
   }
   return null;
@@ -229,8 +250,8 @@ function salarioDe(cfg, tx, txs) {
 
 function entrada(tx, cfg = {}) {
   const n = tx.norm, tipo = normalizar(tx.tipo_mp);
-  if (tx.detail === 'folha_pagamento' || tipo.includes('SALARIO') || n.includes('C/SAL')) return lanc(competencia(tx.data, 20), 'Salário', '-', 'SALÁRIO', tx.abs, [tx.id], tx.titulo);
-  if (tx.kind === 'release' || tipo.includes('DINHEIRO RETIRADO')) return lanc(tx.data, 'Resgate', '-', `resgate cofrinho Mercado Pago (${cfg.cdi || 115}% CDI)`, tx.abs, [tx.id], tx.titulo);
+  if (tx.detail === 'folha_pagamento' || tipo.includes('SALARIO') || n.includes('C/SAL')) return lanc(competencia(tx.data, cfg.competencia?.salario ?? 20), 'Salário', '-', 'SALÁRIO', tx.abs, [tx.id], tx.titulo);
+  if (tx.kind === 'release' || tipo.includes('DINHEIRO RETIRADO')) return lanc(tx.data, 'Resgate', '-', `resgate cofrinho Mercado Pago (${cfg.cdi || 100}% CDI)`, tx.abs, [tx.id], tx.titulo);
   if (tx.detail.includes('rendimento_aplic') || n.startsWith('PGT REND')) return lanc(tx.data, 'Rendimentos', '-', `rendimento CDB - ${tx.instituicao}`, tx.abs, [tx.id], tx.titulo);
   if (tx.detail.includes('resgate_aplic') || n.startsWith('RESG') || n.startsWith('RES PARC')) return lanc(tx.data, 'Resgate', '-', `resgate CDB - ${tx.instituicao}`, tx.abs, [tx.id], tx.titulo, true, 'resgate inclui rendimento, separe se quiser');
   return null;
@@ -238,7 +259,7 @@ function entrada(tx, cfg = {}) {
 
 function saida(cfg, tx, aprendizado, res) {
   const n = tx.norm, tipo = normalizar(tx.tipo_mp), forma = formaPagamento(tx);
-  if (tx.kind === 'saving' || tipo.includes('DINHEIRO RESERVADO')) return lanc(competencia(tx.data), 'Investimento', 'Débito', `cofrinho Mercado Pago (${cfg.cdi || 115}% CDI)`, tx.abs, [tx.id], tx.titulo);
+  if (tx.kind === 'saving' || tipo.includes('DINHEIRO RESERVADO')) return lanc(competencia(tx.data, cfg.competencia?.investimento ?? 0), 'Investimento', 'Débito', `cofrinho Mercado Pago (${cfg.cdi || 100}% CDI)`, tx.abs, [tx.id], tx.titulo);
   if (n.startsWith('APLIC') || (tx.kind === 'other' && n.includes('INVESTIMENTO'))) return lanc(tx.data, 'Investimento', '-', `CDB - ${tx.instituicao}`, tx.abs, [tx.id], tx.titulo, true, 'aplicação, confira o produto');
   const k = chave(tx.titulo), base = regraConfig(cfg, tx), ap = k ? aprendizado[k] : null;
   if (ap && ap.origem === 'usuario') {

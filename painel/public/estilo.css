@@ -1699,3 +1699,12 @@ li.atrasada > span:first-child::before { content: ""; display: inline-block; wid
 .lst-fixas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .lst-fixas span { display: inline-flex; gap: 5px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--n-sup2); color: var(--n-texto2); font-size: 13px; }
 .lst-fixas .ic { color: var(--n-texto3); }
+.adm-saude { margin-top: 2px; }
+.pill-p.obs { background: var(--n-info-t); color: var(--n-info); }
+.adm-formatos { margin-top: 16px; padding: 12px 14px; border-radius: 14px; background: var(--n-sup2); }
+.adm-formatos summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.adm-formatos summary small { color: var(--n-texto3); font-size: 12px; }
+.adm-fmt { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.adm-fmt li { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--n-sup); min-width: 0; }
+.adm-fmt small { color: var(--n-texto3); font-size: 12px; }
+.adm-fmt code { font: 12px/1.4 ui-monospace, monospace; color: var(--n-texto); overflow-wrap: anywhere; }

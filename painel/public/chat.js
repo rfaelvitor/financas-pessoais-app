@@ -119,7 +119,7 @@ export function mostrarChat() {
 function boasVindas() {
   return [
     { de: 'bot', tipo: 'texto', boasVindas: true, texto: 'Oi! Pode perguntar sobre os seus números ou lançar um gasto do jeito que falaria: "gastei 45,90 no mercado no débito", "uber 23 ontem", "recebi 300 de freela".' },
-    { de: 'bot', tipo: 'texto', boasVindas: true, texto: 'Também dá pra corrigir com as suas palavras: "o que está pra revisar?", "o pix do Jean foi almoço com a Gi", "apaga o uber de hoje". O microfone grava um áudio.' },
+    { de: 'bot', tipo: 'texto', boasVindas: true, texto: 'Também dá pra corrigir com as suas palavras: "o que está pra revisar?", "o pix do Jean foi almoço do trabalho", "apaga o uber de hoje". O microfone grava um áudio.' },
     { de: 'bot', tipo: 'texto', boasVindas: true, texto: 'E mudo o app pra você, sempre com confirmação: "a internet agora é 80", "esse mês não tem netflix", "nova conta fixa academia 99 dia 10", "cria a categoria pets", "meu salário cai dia 5", "muda pro colorido", "cria um objetivo carro de 40 mil".' },
   ];
 }
@@ -228,7 +228,7 @@ function balao(msg) {
     return `<div class="msg bot"><div class="bolha revisao"><p>${esc(msg.texto)}</p>${msg.itens.map(x => `<div class="rev-item${x.feito ? ' feito' : ''}">
       <span><b>${esc(x.descricao)}</b><small>${esc(x.data.split('-').reverse().join('/').slice(0, 5))} · ${esc(x.categoria)}${x.sugerido ? ' (sugerida)' : ''} · ${esc(x.forma || '')}</small></span>
       <b class="neg">${m(x.valor)}</b>${x.feito ? `<span class="rev-ok">${icone('check', 16)}</span>` : `<button type="button" class="botao claro peq" data-confirmar-rev="${x.id}" data-msg="${msg.id}">Tá certo</button>`}</div>`).join('')}
-      ${pend.length ? '<p class="dica">Ou me conte o que foi, do seu jeito: "o pix do Jean foi almoço com a Gi". Eu ajusto a descrição e a categoria e você confirma.</p>' : ''}</div></div>`;
+      ${pend.length ? '<p class="dica">Ou me conte o que foi, do seu jeito: "o pix do Jean foi almoço do trabalho". Eu ajusto a descrição e a categoria e você confirma.</p>' : ''}</div></div>`;
   }
   if (msg.tipo === 'ajuste') {
     const a = ajustes.get(msg.id);

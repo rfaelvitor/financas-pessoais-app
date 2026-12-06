@@ -166,7 +166,12 @@ if (r.s === 200) {
   ok((await api(A, 'POST', `/api/suporte/${chA}/resolveu`, { sim: true })).s === 409, 'não confirma duas vezes');
   ok((await api(A, 'POST', `/api/suporte/${chA}/reabrir`, {})).s === 200 && (await api(A, 'GET', `/api/suporte/${chA}`)).j.status === 'aberto', 'reabrir chamado encerrado');
   ok((await api(B, 'POST', `/api/suporte/${chA}/reabrir`, {})).s === 404, 'outra conta não mexe no chamado');
+  r = await api(null, 'GET', '/api/admin/formatos');
+  ok(r.s === 200 && Array.isArray(r.j.novos) && 'total' in r.j, 'admin vê os formatos dos bancos', JSON.stringify(r.j).slice(0, 120));
+  r = await api(null, 'GET', '/api/admin/usuarios');
+  ok(r.s === 200 && r.j.usuarios.every(u => 'saude' in u), 'cada conta vem com a linha de saúde');
 } else console.log('  (sem admin no ambiente local: fluxo do admin pulado)');
+ok((await api(A, 'GET', '/api/admin/formatos')).s === 403, 'formatos só pro admin');
 r = await api(A, 'GET', '/api/admin/usuarios');
 ok(r.s === 403, 'admin fechado pra quem não é admin', String(r.s));
 r = await api(A, 'POST', '/api/sincronizar', {});
