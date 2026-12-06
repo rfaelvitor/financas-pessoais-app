@@ -1,0 +1,33 @@
+name = "financas-painel"
+account_id = "SEU_ACCOUNT_ID"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# só pelo financas-girafa.pages.dev (o endereço antigo workers.dev foi desligado em 06/12/2026)
+workers_dev = false
+# versões de teste ficariam num endereço sem o login do Access
+preview_urls = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# a cada 15 minutos lê UMA conta que esteja há 2 horas sem leitura (limite de chamadas do plano grátis)
+[triggers]
+crons = ["*/15 * * * *"]
+
+# IA gratuita da Cloudflare, só pra sugerir categoria do que as regras não conhecem
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "financas"
+database_id = "SEU_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+# equipe e AUD do Cloudflare Access (Zero Trust); sem eles a API recusa tudo.
+# AUD do app do Access do financas-girafa.pages.dev (aceita vários, separados por vírgula)
+ACCESS_EQUIPE = "sua-equipe"
+ACCESS_AUD = "AUD_DO_APP_NO_ACCESS"

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1033">
+<title>Termos e privacidade · Finanças</title>
+<link rel="icon" href="/img/icone.svg">
+<style>
+  :root { color-scheme: dark; --bg: #0b1033; --sup: #141a47; --borda: rgba(255,255,255,.08); --texto: #eef0fb; --texto2: #a9aed4; --accent: #ffd966; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .data { color: var(--texto2); font-size: 13px; margin: 0 0 24px; }
+  section { background: var(--sup); border: 1px solid var(--borda); border-radius: 18px; padding: 18px 20px; margin-bottom: 14px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  p, li { color: var(--texto2); margin: 0 0 8px; }
+  ul { padding-left: 20px; margin: 0; }
+  b { color: var(--texto); }
+  a { color: var(--accent); }
+  .voltar { display: inline-block; margin-bottom: 18px; text-decoration: none; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <a class="voltar" href="/">← Voltar pro app</a>
+  <h1>Termos e privacidade</h1>
+  <p class="data">Versão de 28/11/2026, 20h</p>
+
+  <section>
+    <h2>O que é este app</h2>
+    <p>Um painel de finanças pessoais feito e mantido pelo Rafael, de graça, pra uso pessoal dele e de pessoas próximas. Não é banco, não movimenta dinheiro e não dá recomendação de investimento. Os números ajudam a organizar, mas confira sempre com o seu banco antes de decidir algo importante.</p>
+  </section>
+
+  <section>
+    <h2>O que fica guardado</h2>
+    <ul>
+      <li><b>Sua conta:</b> o e-mail com que você entra, seu nome e as preferências do app.</li>
+      <li><b>Seus dados financeiros:</b> lançamentos, objetivos, anotações, planilhas que você importar e o que o app lê dos seus bancos (extrato, cartões, faturas e investimentos).</li>
+      <li><b>Conversas com o assistente</b> e os avisos do celular (só o endereço técnico do aparelho, pra mandar a notificação).</li>
+      <li><b>As chaves do Meu Pluggy</b>, guardadas criptografadas. Elas só permitem ler os dados, nunca mexer no seu dinheiro.</li>
+      <li><b>Contadores de uso</b> (quantas mensagens e áudios por dia), pra manter os limites.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Onde e com quem</h2>
+    <ul>
+      <li>Tudo roda na <b>Cloudflare</b> (servidor, banco de dados e o login por e-mail).</li>
+      <li>A leitura dos bancos passa pelo <b>Meu Pluggy</b>, com a conta que você mesma(o) cria lá. O uso do Meu Pluggy segue os termos deles, que hoje permitem uso pessoal, com algumas conexões e consentimento renovado a cada ano.</li>
+      <li>O assistente e a transcrição de áudio usam a <b>IA da Cloudflare</b> (Workers AI). O que você escreve ou fala vai pra lá só pra gerar a resposta.</li>
+      <li>Ninguém vende nem compartilha seus dados com mais ninguém.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Quem consegue ver</h2>
+    <ul>
+      <li>Só você. Se você ligar a <b>conta de casal</b>, a outra pessoa passa a ver e editar a sua conta, e você a dela. Dá pra desfazer quando quiser.</li>
+      <li>O <b>administrador</b> (Rafael) vê só um resumo de cada conta pra manter o app funcionando: e-mail, nome, quando entrou, quantos lançamentos e bancos tem e o uso do dia. Ele não abre os seus lançamentos.</li>
+      <li><b>Suporte:</b> quando você abre um chamado, a IA revisa o texto e troca valores, nomes e descrições por etiquetas como [VALOR_1] antes de chegar nele. Você vê exatamente o que ele vai receber antes de enviar. Correções em lançamentos são aplicadas sem ele ver o conteúdo. Se ele precisar ver os lançamentos anexados, pede no chamado: só com a sua permissão, por 24 horas, e cada vez que ele abrir aparece pra você.</li>
+      <li>Por ser dono do servidor, o administrador ainda tem acesso técnico ao banco de dados (como em qualquer app). As regras acima são o compromisso dele de não usar esse acesso fora de um chamado seu.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Seus direitos</h2>
+    <ul>
+      <li><b>Baixar tudo:</b> Ajustes → Conta → Seus dados → Baixar. Vem um arquivo com todos os seus dados.</li>
+      <li><b>Excluir a conta:</b> Ajustes → Conta → Seus dados → Excluir. Apaga tudo de vez, inclusive as chaves dos bancos.</li>
+      <li><b>Desconectar os bancos</b> a qualquer momento, em Ajustes → Conta → Seus bancos. Também dá pra revogar direto no Meu Pluggy.</li>
+      <li>Qualquer dúvida ou pedido, fale com o Rafael.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Regras de uso</h2>
+    <ul>
+      <li>O app é oferecido como está, sem garantia de funcionar sempre. Pode sair do ar, mudar ou ser encerrado (se for encerrado, você recebe aviso pra baixar os seus dados antes).</li>
+      <li>Existem limites diários de uso do assistente e dos áudios, pra caber no plano gratuito do servidor.</li>
+      <li>Uma conta pode ser pausada se estiver causando problema pro app. Pausar não apaga nada.</li>
+      <li>Quando estes termos mudarem de forma importante, o app avisa.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

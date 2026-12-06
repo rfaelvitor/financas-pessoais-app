@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1033">
+<title>Finanças</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" type="image/png" sizes="192x192" href="/img/icone-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/img/icone-512.png">
+<link rel="apple-touch-icon" sizes="192x192" href="/img/icone-192.png">
+<link rel="stylesheet" href="/estilo.css">
+<link rel="stylesheet" href="/sobrio.css">
+<link rel="stylesheet" href="/abertura.css">
+</head>
+<body>
+<div id="carregando" role="status" aria-label="Carregando">Carregando…</div>
+<script src="/abertura.js"></script>
+<div id="erro" hidden></div>
+<!-- quem ainda não entrou vê isto antes do login (no endereço novo, onde só a API pede login) -->
+<section class="bem-vindo-pub" id="bem-vindo-pub" hidden aria-roledescription="apresentação">
+  <div class="apr">
+    <div class="apr-topo"><ol class="apr-barras" aria-hidden="true"></ol><button type="button" class="apr-pular" data-apr-pular>Pular</button></div>
+    <div class="apr-janela"><div class="apr-trilho">
+      <article class="apr-slide">
+        <div class="apr-cena cena-inicio" aria-hidden="true">
+          <span class="ci-anel"></span><span class="ci-anel a2"></span>
+          <img src="/img/icone-192.png" alt="" width="96" height="96" class="ci-logo">
+          <span class="ci-chip c1">R$ 12,00</span><span class="ci-chip c2">Mercado</span><span class="ci-chip c3">+ R$ 300</span>
+        </div>
+        <h1>Finanças</h1>
+        <p>Seu dinheiro organizado, sem planilha. O app faz as contas e você só confere.</p>
+      </article>
+      <article class="apr-slide">
+        <div class="apr-cena cena-bancos" aria-hidden="true">
+          <span class="cb-selo">lido agora</span>
+          <div class="cb-cartao">
+            <div class="cb-linha l1"><span class="cb-ext">IFOOD *RESTAURANTE</span><b>R$ 42,90</b><span class="cb-cat">Alimentação</span></div>
+            <div class="cb-linha l2"><span class="cb-ext">UBER *TRIP</span><b>R$ 18,40</b><span class="cb-cat">Transporte</span></div>
+            <div class="cb-linha l3"><span class="cb-ext">PIX ENVIADO JOAO S</span><b>R$ 60,00</b><span class="cb-cat pergunta">O que foi?</span></div>
+          </div>
+        </div>
+        <h2>Os bancos se leem sozinhos</h2>
+        <p>Conecte pelo Meu Pluggy, gratuito pra uso pessoal. Cada gasto entra na categoria certa, com fatura, parcelas e investimentos.</p>
+      </article>
+      <article class="apr-slide">
+        <div class="apr-cena cena-chat" aria-hidden="true">
+          <span class="cc-bolha eu b1">padaria 12 no pix</span>
+          <span class="cc-bolha bot b2"><b>R$ 12,00</b> · Alimentação · Pix <i>✓</i></span>
+          <span class="cc-bolha eu b3">a internet agora é 80</span>
+          <span class="cc-bolha bot b4">Conta fixa atualizada <i>✓</i></span>
+        </div>
+        <h2>Fale do seu jeito</h2>
+        <p>Por texto ou áudio: lance um gasto, pergunte quanto foi de iFood ou mude uma conta fixa. Nada muda sem você confirmar.</p>
+      </article>
+      <article class="apr-slide">
+        <div class="apr-cena cena-sobra" aria-hidden="true">
+          <div class="cs-topo"><small>Dá pra gastar até o salário</small><b>R$ 1.240</b><span class="cs-barra"><i></i></span><small class="cs-dias">12 dias pro salário</small></div>
+          <div class="cs-item i1"><span>Aluguel</span><em class="pago">pago</em></div>
+          <div class="cs-item i2"><span>Internet</span><em>dia 12</em></div>
+          <div class="cs-item i3"><span>Academia</span><em class="pulada">não vai ter</em></div>
+        </div>
+        <h2>Saiba quanto sobra</h2>
+        <p>O que já foi pago, o que ainda vai sair e quanto dá pra gastar até o próximo pagamento.</p>
+      </article>
+      <article class="apr-slide">
+        <div class="apr-cena cena-casal" aria-hidden="true">
+          <div class="cx-avs"><span class="cx-av a">A</span><span class="cx-av b">S</span></div>
+          <div class="cx-obj"><small>Viagem juntos</small><span class="cx-barra"><i></i></span><b>62%</b></div>
+          <div class="cx-linha"><span class="borrado">mercado do bairro</span><span class="borrado">R$ 00,00</span></div>
+        </div>
+        <h2>A dois, com privacidade</h2>
+        <p>Cada um com a sua conta, objetivos em comum e os detalhes de cada um só aparecem se a pessoa quiser.</p>
+      </article>
+      <article class="apr-slide apr-final">
+        <div class="apr-cena cena-final" aria-hidden="true">
+          <img src="/img/icone-192.png" alt="" width="84" height="84" class="cf-logo">
+          <span class="cf-brilho"></span>
+        </div>
+        <h2>Pronto pra começar?</h2>
+        <p>Leva uns 3 minutos pra deixar com a sua cara. Dá pra ver o app cheio no modo demonstração depois de entrar.</p>
+        <a class="botao apr-entrar" href="/api/entrar">Entrar ou criar conta</a>
+        <p class="apr-nota">Com o Google ou com um código no seu e-mail. Sem senha nova. <a href="/termos.html">Termos e privacidade</a></p>
+      </article>
+    </div></div>
+    <div class="apr-acoes"><button type="button" class="botao claro" data-apr-voltar>Voltar</button><button type="button" class="botao" data-apr-seguir>Continuar</button></div>
+  </div>
+</section>
+
+<div id="app" class="app" hidden>
+  <!-- navegação: barra embaixo no celular, trilho na lateral no computador -->
+  <nav class="nav" aria-label="Navegação principal">
+    <a href="#painel" class="nav-item" data-tela="painel"><span class="nav-ic" data-icone="layout-dashboard"></span><span class="nav-rot">Painel</span></a>
+    <a href="#objetivos" class="nav-item" data-tela="objetivos"><span class="nav-ic" data-icone="target"></span><span class="nav-rot">Objetivos</span></a>
+    <a href="#lancamentos" class="nav-item" data-tela="lancamentos"><span class="nav-ic" data-icone="receipt-2"></span><span class="nav-rot">Lançamentos</span></a>
+    <a href="#ajustes" class="nav-item" data-tela="ajustes"><span class="nav-ic" data-icone="settings"></span><span class="nav-rot">Ajustes</span></a>
+  </nav>
+<main class="conteudo">
+  <div class="convite-casal" id="convite-casal" hidden>
+    <span><b data-quem></b> convidou você pra conta de casal: vocês dois passam a ver e mexer nas contas um do outro.</span>
+    <span class="dir"><button class="botao claro peq" data-recusar-casal>Agora não</button><button class="botao peq" data-aceitar-casal>Aceitar</button></span>
+  </div>
+  <div class="faixa-offline" id="faixa-offline" role="status" hidden><span data-icone="wifi"></span><span><b>Você está offline.</b> <span data-offline-quando>Mostrando os últimos dados guardados.</span></span></div>
+  <div class="faixa-conta" id="faixa-conta" hidden></div>
+  <div class="faixa-demo" id="faixa-demo" hidden><span data-icone="flask"></span><span><b>Modo demonstração.</b> Pode testar tudo: nada mexe nos seus dados.</span><button class="link" data-sair-demo>Voltar aos meus dados</button></div>
+  <div class="menu-contas" id="menu-contas" role="menu" hidden></div>
+  <div class="menu-widget" id="menu-widget" role="menu" hidden></div>
+  <div class="tela-cheia" id="tela-cheia" hidden>
+    <header><h2 id="tc-titulo"></h2><button class="ic-btn" data-fechar-cheia aria-label="Fechar tela cheia"><span data-icone="x"></span></button></header>
+    <div class="tc-graf" id="tc-graf"></div>
+  </div>
+  <!-- painel no visual novo: mesmos números e cliques, organizado como app -->
+  <section class="tela" id="tela-painel" hidden>
+    <header class="barra barra-oi">
+      <div class="saudacao">
+        <h1><span data-n="saudacao"></span> <span class="selo-app" id="np-base" hidden>base do app</span></h1>
+        <p class="sau-linha"><span data-n="hojeTxt"></span><span class="sau-chip" data-n="diasFim"></span><span class="sau-chip" data-n="fdsFim"></span></p>
+      </div>
+      <div class="barra-acoes">
+        <button class="ic-btn" data-olho aria-label="Esconder valores" title="Esconder valores"></button>
+        <button class="ic-btn" data-abrir-filtros aria-label="Mais filtros" title="Categoria, forma de pagamento e meta"><span data-icone="filter"></span><b class="contador-filtros" hidden></b></button>
+        <a class="ic-btn" href="#comparar" aria-label="Comparar anos" title="Comparar com o ano passado"><span data-icone="arrows-diff"></span></a>
+      </div>
+    </header>
+    <div id="faixa-setup" class="faixa-setup" hidden></div>
+    <div class="sub-barra">
+      <button class="periodo-btn" data-abrir-periodo aria-haspopup="dialog"><span data-icone="calendar"></span><span id="np-periodo"></span><span data-icone="chevron-down"></span></button>
+      <button class="revisar-chip" data-ir-revisar hidden><span data-icone="alert-triangle"></span><span id="np-revisar"></span></button>
+      <button class="atualizar" data-atualizar title="Buscar os dados mais novos"><span data-icone="refresh"></span><span data-n="atualizadoEm"></span></button>
+    </div>
+    <div class="ativos" id="np-ativos" hidden></div>
+    <div class="grade-painel">
+      <article class="cartao heroi" id="n-patrimonio" data-widget="patrimonio">
+        <div class="heroi-contas">
+          <p class="heroi-rot"><span data-icone="building-bank"></span>Contas</p>
+          <p class="heroi-valor" data-n="contas"></p>
+          <p class="heroi-sub" data-n="contasMesAnt"></p>
+          <ul class="bancos" id="n-bancos"></ul>
+          <details class="previsao" id="n-previsao" hidden></details>
+          <details class="previsao previsao-fim" id="n-previsao-fim" hidden></details>
+        </div>
+        <div class="heroi-invest">
+          <p class="heroi-rot"><span data-icone="trending-up"></span>Investido
+            <button type="button" class="li-link" data-abrir-invest aria-label="Ver cada investimento" title="Ver cada investimento" data-icone="external-link"></button></p>
+          <p class="heroi-valor" data-n="investimento"></p>
+          <p class="heroi-sub" data-n="investAno"></p>
+          <p class="heroi-sub" data-n="investRende"></p>
+          <ul class="bancos" id="n-invest-inst" hidden></ul>
+          <a class="heroi-obj" href="#objetivos" data-n="investObj" hidden></a>
+        </div>
+        <ul class="heroi-itens">
+          <li class="pat"><span class="li-ic" data-icone="pig-money"></span><span class="li-nome">Patrimônio hoje</span><b data-n="saldoTotal"></b><small data-n="comFgts"></small></li>
+          <li><span class="li-ic" data-icone="wallet"></span><span class="li-nome">FGTS</span><b data-n="fgts"></b></li>
+          <li><span class="li-ic" data-icone="coins"></span><span class="li-nome">Cashback <small>no período</small></span><b data-n="cashback"></b></li>
+        </ul>
+      </article>
+
+      <article class="cartao kpi" id="n-receita" data-widget="receita">
+        <div class="kpi-topo"><span class="kpi-ic pos" data-icone="arrow-down-left"></span><span class="kpi-nome">Receitas</span></div>
+        <div class="kpi-valor" data-n="receita"></div>
+        <div class="kpi-rodape"><span data-n="rodReceita"></span><span class="kpi-var" data-n="varReceita"></span></div>
+      </article>
+      <article class="cartao kpi" id="n-despesa" data-widget="despesa">
+        <div class="kpi-topo"><span class="kpi-ic neg" data-icone="arrow-up-right"></span><span class="kpi-nome">Despesas</span><span class="selo" data-n="pctDespesa"></span></div>
+        <div class="kpi-valor" data-n="despesas"></div>
+        <div class="divisao" id="n-divisao">
+          <div class="divisao-barra"><i class="fixa"></i><i class="var"></i></div>
+          <div class="divisao-leg">
+            <span><span><i class="ponto fixa"></i>Fixas <em data-n="pctFixas"></em></span><b data-n="fixas"></b><small data-n="mediaFixas"></small></span>
+            <span><span><i class="ponto var"></i>Variáveis <em data-n="pctVariaveis"></em></span><b data-n="variaveis"></b><small data-n="mediaVariaveis"></small></span>
+          </div>
+        </div>
+        <div class="kpi-rodape"><span data-n="rodDespesa"></span><span class="kpi-var" data-n="varDespesa"></span></div>
+      </article>
+      <article class="cartao kpi destaque" id="n-economia" data-widget="economia">
+        <div class="kpi-topo"><span class="kpi-ic eco" data-icone="pig-money"></span><span class="kpi-nome">Economia</span><span class="selo" data-n="pctEconomia"></span></div>
+        <div class="kpi-valor" data-n="economia"></div>
+        <div class="kpi-rodape"><span data-n="rodEconomia"></span><span class="kpi-var" data-n="varEconomia"></span></div>
+      </article>
+
+      <article class="cartao" id="n-limite" data-widget="limite">
+        <header class="cartao-topo"><h2>Limite de gastos</h2><button class="link" data-abrir-filtros data-n="limiteMeta"></button></header>
+        <p class="limite-rot" data-n="limiteTitulo"></p>
+        <p class="limite-valor" data-n="gastoLimite"></p>
+        <div class="barra-prog"><i></i></div>
+        <p class="limite-det" data-n="limiteDetalhe"></p>
+        <p class="limite-dia" data-n="limiteDia"></p>
+      </article>
+
+      <article class="cartao" id="n-cartoes" data-widget="cartoes">
+        <header class="cartao-topo"><h2>Cartões de crédito</h2><button class="link" data-abrir-cartoes>Detalhes</button></header>
+        <div class="cart-resumo"></div>
+      </article>
+      <article class="cartao" id="n-distrib" data-widget="distrib">
+        <header class="cartao-topo"><h2>Para onde foi o dinheiro</h2>
+          <div class="seg"><button data-seg="distribNovo" data-valor="cats">Categorias</button><button data-seg="distribNovo" data-valor="top5">Maiores gastos</button></div></header>
+        <p class="dica-cartao" data-n="distribDica"></p>
+        <div id="n-distrib-lista" class="distrib-lista"></div>
+      </article>
+
+      <article class="cartao" id="n-evolucao" data-widget="evolucao">
+        <header class="cartao-topo"><h2>Despesas mês a mês</h2><span class="dica-cartao">toque num mês para filtrar</span></header>
+        <div class="graf" id="ng-evolucao"></div>
+      </article>
+
+      <article class="cartao" id="n-fluxo" data-widget="fluxo">
+        <header class="cartao-topo"><h2>Receita, despesa e economia</h2>
+          <div class="seg"><button data-seg="fluxo" data-valor="mensal">Mensal</button><button data-seg="fluxo" data-valor="meta">Sobra x meta</button></div></header>
+        <div class="graf" id="ng-fluxo"></div>
+      </article>
+
+      <article class="cartao" id="n-aportes" data-widget="aportes">
+        <header class="cartao-topo"><h2>Investimentos</h2>
+          <div class="seg"><button data-seg="aportesVis" data-valor="mensal">Mês a mês</button><button data-seg="aportesVis" data-valor="saldo">Saldo investido</button></div></header>
+        <div class="aportes-linha"><div class="pares"><span data-n="aporteTotal"></span><span data-n="aporteMedia"></span><span data-n="aporteAno"></span></div>
+          <a class="kpi-plano" href="#objetivos" data-n="planoInv"></a></div>
+        <div class="graf" id="ng-aportes"></div>
+      </article>
+    </div>
+    <div class="barra-widgets" id="barra-widgets" hidden>
+      <b>Editar widgets</b><div class="w-ocultos" id="w-ocultos"></div>
+      <span class="dir"><button class="botao claro peq" data-w-padrao>Restaurar padrão</button><button class="botao peq" data-w-pronto>Concluído</button></span>
+    </div>
+  </section>
+
+  <section class="tela" id="tela-comparar" hidden>
+    <header class="barra">
+      <div class="barra-tit"><a class="ic-btn voltar" href="#painel" aria-label="Voltar ao painel"><span data-icone="arrow-left"></span></a><h1>Comparar anos</h1><p class="sub" id="nc-anos"></p></div>
+      <div class="barra-acoes"><button class="ic-btn" data-olho aria-label="Esconder valores" title="Esconder valores"></button>
+        <a class="ic-btn ligado" href="#painel" aria-label="Voltar ao painel" title="Voltar ao painel"><span data-icone="arrows-diff"></span></a></div>
+    </header>
+    <div class="grade-comparar">
+      <div class="resumo-comparar" id="nc-resumo"></div>
+      <article class="cartao"><header class="cartao-topo"><h2>Despesas por mês</h2></header><div class="graf alto" id="nc-despesas"></div></article>
+      <article class="cartao"><header class="cartao-topo"><h2>Investimentos por mês</h2></header><div class="graf alto" id="nc-aportes"></div></article>
+    </div>
+  </section>
+  <!-- objetivos: plano de economia, objetivos com prazo e simulador com o CDI -->
+  <section class="tela" id="tela-objetivos" hidden>
+    <header class="barra">
+      <div class="barra-tit"><h1>Objetivos</h1></div>
+      <div class="barra-acoes"><button class="ic-btn" data-olho aria-label="Esconder valores" title="Esconder valores"></button>
+        <button class="botao so-computador" data-novo-obj><span data-icone="plus"></span>Novo objetivo</button></div>
+    </header>
+    <div class="grade-obj">
+      <article class="cartao" id="plano">
+        <header class="cartao-topo"><h2>Plano de investimento</h2><div class="seg peq" id="pl-anos"></div></header>
+        <p class="dica-cartao">Quanto quer investir em cada mês. A barra é o que você investiu de verdade (aplicado menos resgatado). O painel usa essa meta para o limite de gastos.</p>
+        <div class="pl-resumo" id="pl-resumo"></div>
+        <div class="pl-meses" id="pl-meses"></div>
+        <p class="pl-legenda"><span><i class="l-bateu"></i>Bateu a meta</span><span><i class="l-faltou"></i>Não bateu</span><span><i class="l-agora"></i>Mês atual</span><span><i class="l-sem"></i>Sem meta</span></p>
+        <div class="pl-todos" id="pl-todos"><span id="pl-todos-rot"></span>
+          <span class="pl-todos-campo"><span>R$</span><input id="pl-todos-valor" data-dinheiro inputmode="decimal" placeholder="1.000" aria-label="Meta por mês"></span>
+          <button class="botao claro peq" data-plano-todos>Aplicar</button></div>
+        <div class="pl-graf-topo"><div class="seg peq" id="pl-vis"><button data-pl-vis="mes">Mês a mês</button><button data-pl-vis="saldo">Saldo investido</button></div><small id="pl-vis-dica"></small></div>
+        <div class="graf" id="pl-grafico"></div>
+      </article>
+
+      <section class="obj-secao">
+        <header class="secao-topo"><h2>Seus objetivos <button type="button" class="ic-btn peq" data-obj-info aria-label="Como funciona" title="Como funciona"><span data-icone="info-circle"></span></button></h2></header>
+        <div class="obj-divisao" id="obj-divisao" hidden></div>
+        <div class="obj-lista" id="obj-lista"></div>
+      </section>
+
+      <article class="cartao" id="notas-cartao">
+        <header class="cartao-topo"><h2>Anotações <button type="button" class="ic-btn peq" data-notas-info aria-label="Como funciona" title="Como funciona"><span data-icone="info-circle"></span></button></h2>
+          <span class="notas-topo"><span class="dica-cartao" id="notas-n"></span><button type="button" class="ic-btn" data-notas-nova aria-label="Nova anotação" title="Nova anotação"><span data-icone="plus"></span></button></span></header>
+        <div class="seg notas-filtro" id="notas-filtro" role="tablist" aria-label="De quem" hidden></div>
+        <form class="notas-form" id="notas-form" autocomplete="off" hidden>
+          <textarea id="notas-texto" rows="2" maxlength="2000" placeholder="Escreva uma ideia, um combinado, algo que percebeu…" aria-label="Nova anotação"></textarea>
+          <button class="botao peq" id="notas-salvar" disabled>Guardar</button>
+        </form>
+        <ul class="notas-lista" id="notas-lista"></ul>
+      </article>
+
+      <article class="cartao" id="sim-cartao">
+        <header class="cartao-topo"><h2>Simulador</h2>
+          <div class="seg"><button data-sim-modo="aporte">Quanto investir</button><button data-sim-modo="alvo">Em quanto tempo</button><button data-sim-modo="tempo">Quanto terei</button></div></header>
+        <p class="sim-cdi" id="sim-cdi-info"></p>
+        <form id="simulador" class="sim-campos" autocomplete="off" onsubmit="return false">
+          <label>Começo com<span class="dinheiro"><span>R$</span><input name="ini" data-dinheiro inputmode="decimal"></span></label>
+          <label id="sim-aporte-rot">Invisto por mês<span class="dinheiro"><span>R$</span><input name="aporte" data-dinheiro inputmode="decimal"></span></label>
+          <label id="sim-alvo-rot">Quero chegar em<span class="dinheiro"><span>R$</span><input name="alvo" data-dinheiro inputmode="decimal"></span></label>
+          <label id="sim-ate-rot" hidden>Até<input name="ate" type="month"></label>
+          <label id="sim-prazo-rot" hidden>Por quanto tempo<span class="tempo"><input name="prazo" type="number" min="1" max="600" inputmode="numeric"><select name="un" aria-label="Unidade"><option value="m">meses</option><option value="a">anos</option></select></span></label>
+          <label>Rende (% do CDI)<input name="pct" inputmode="decimal"></label>
+          <label>CDI ao ano (%)<input name="cdi" inputmode="decimal" title="Vazio = o de hoje, do Banco Central"></label>
+          <label class="linha-check"><input type="checkbox" name="ir">Descontar o imposto de renda</label>
+        </form>
+        <div class="sim-resultado" id="sim-resultado"></div>
+        <div class="graf alto" id="sim-grafico"></div>
+        <div class="sim-rodape"><button class="botao claro peq" data-sim-salvar><span data-icone="download"></span>Salvar este cenário</button></div>
+        <div class="sim-salvas" id="sim-salvas" hidden></div>
+      </article>
+    </div>
+    <button class="fab so-celular" data-novo-obj aria-label="Novo objetivo"><span data-icone="plus"></span></button>
+  </section>
+
+  <!-- chat e avisos numa janela flutuante, aberta pelo botão do canto; lançar por texto e áudio liga na fase 3 -->
+  <section class="chat-pop" id="tela-chat" role="dialog" aria-label="Chat" hidden>
+    <header class="chat-topo">
+      <span class="chat-av" data-icone="sparkles"></span>
+      <div><h2>Assistente</h2>
+        <div class="seg peq" role="tablist"><button data-chat-aba="conversa">Conversa</button><button data-chat-aba="avisos">Avisos</button></div></div>
+      <button class="ic-btn" data-chat-historico aria-label="Conversas anteriores" title="Conversas anteriores"><span data-icone="list-details"></span></button>
+      <button class="ic-btn" data-chat-nova aria-label="Nova conversa" title="Nova conversa"><span data-icone="plus"></span></button>
+      <button class="ic-btn" data-fechar-chat aria-label="Fechar o chat"><span data-icone="x"></span></button>
+    </header>
+    <div class="chat-historico" id="chat-historico" hidden><p class="hist-tit">Conversas</p><ul id="chat-hist-lista"></ul></div>
+    <div class="chat" id="chat-conversa">
+      <div class="chat-lista" id="chat-lista" aria-live="polite"></div>
+      <div class="chat-sugestoes" id="chat-sugestoes"></div>
+    </div>
+    <div class="chat-avisos" id="chat-avisos" hidden>
+      <div class="chat-avisos-topo" id="chat-avisos-topo"></div>
+      <ul id="chat-avisos-lista"></ul>
+    </div>
+    <form class="chat-form" id="chat-form" autocomplete="off">
+      <button type="button" class="ic-btn" id="chat-mic" aria-label="Gravar áudio" title="Gravar áudio"><span data-icone="microphone"></span></button>
+      <input id="chat-campo" placeholder="Pergunte ou lance um gasto…" aria-label="Mensagem" enterkeyhint="send">
+      <button class="ic-btn envia" id="chat-enviar" aria-label="Enviar" disabled><span data-icone="send"></span></button>
+    </form>
+  </section>
+
+  <button class="fab-chat" data-abrir-chat aria-label="Abrir o assistente" title="Perguntar ao assistente"><span data-icone="sparkles"></span></button>
+
+  <!-- página 3: lançamentos -->
+  <section class="tela" id="pag3" hidden>
+    <header class="barra">
+      <div class="barra-tit"><h1>Lançamentos</h1>
+        </div>
+      <div class="barra-acoes">
+        <button class="ic-btn" data-olho aria-label="Esconder valores" title="Esconder valores"></button>
+        <button class="ic-btn" id="exportar" aria-label="Exportar Excel" title="Exportar Excel"><span data-icone="download"></span></button>
+        <button class="botao so-computador" id="novo-lanc"><span data-icone="plus"></span>Novo</button>
+      </div>
+    </header>
+    <button class="fab so-celular" id="novo-lanc-fab" aria-label="Novo lançamento"><span data-icone="plus"></span></button>
+    <div class="aviso-base" id="aviso-base" hidden></div>
+    <div class="lanc-topo">
+      <label class="busca"><span data-icone="search"></span><input id="f-busca" type="search" placeholder="Buscar descrição, forma ou valor" aria-label="Buscar"></label>
+      <div class="lanc-chips">
+        <div class="chips rolar" id="chips-lanc" role="group" aria-label="Filtros rápidos"></div>
+        <button class="botao claro filtros-btn" id="abrir-filtros-lanc"><span data-icone="adjustments-horizontal"></span>Filtros<span class="contador" id="n-filtros" hidden></span></button>
+      </div>
+    </div>
+    <div class="rateios" id="rateios-lista" hidden></div>
+    <div class="resumo-lista" id="resumo-lista"></div>
+    <div class="tabela-lista" id="tabela-lista"></div>
+  </section>
+
+  <section class="tela" id="tela-ajustes" hidden>
+    <header class="barra"><div class="barra-tit"><h1>Ajustes</h1></div></header>
+    <p class="aviso-base" id="aviso-ajustes-casal" hidden>Na visão do casal os ajustes ficam só pra ver. Troque pra sua conta ou a dela pra mudar.</p>
+    <nav class="aj-abas seg" role="tablist" aria-label="Seções dos ajustes">
+      <button role="tab" data-aj-aba="aparencia"><span data-icone="sparkles"></span>Aparência</button>
+      <button role="tab" data-aj-aba="dinheiro"><span data-icone="pig-money"></span>Dinheiro</button>
+      <button role="tab" data-aj-aba="conta"><span data-icone="key"></span>Conta</button>
+      <button role="tab" data-aj-aba="ajuda"><span data-icone="book"></span>Ajuda</button>
+      <button role="tab" data-aj-aba="admin" hidden><span data-icone="shield-cog"></span>Admin</button>
+    </nav>
+    <div class="ajustes">
+      <div class="aj-painel" data-aj-painel="aparencia">
+      <section class="grupo-aj">
+        <h2>Visual</h2>
+        <div class="linha-aj"><span>Estilo<small id="aj-estilo-dica">Sóbrio usa tons neutros, sem brilho nem gradiente; Colorido tem temas com cor</small></span>
+          <div class="seg peq" id="aj-estilo"><button type="button" data-estilo="sobrio">Sóbrio</button><button type="button" data-estilo="atual">Colorido</button></div></div>
+        <div class="linha-aj col" id="aj-tema-linha" hidden><span>Tema<small>Fundo, cartões e cor de destaque do app</small></span>
+          <div class="temas" id="aj-cores" role="radiogroup" aria-label="Tema"></div></div>
+        <div class="linha-aj"><span>Tela ao abrir<small>Onde o app começa</small></span>
+          <select id="aj-tela-inicial" class="sel-peq" aria-label="Tela ao abrir"><option value="ultima">A última que usei</option><option value="painel">Painel</option><option value="objetivos">Objetivos</option><option value="lancamentos">Lançamentos</option></select></div>
+        <div class="linha-aj"><span>Esconder valores ao abrir<small>Bom pra abrir o app perto de outras pessoas</small></span>
+          <label class="chave"><input type="checkbox" id="olho-inicio"><i></i></label></div>
+        <div class="linha-aj so-pc"><span>Lista compacta<small>No computador, cada lançamento vira uma linha só, como numa planilha</small></span>
+          <label class="chave"><input type="checkbox" id="aj-compacto"><i></i></label></div>
+      </section>
+      <section class="grupo-aj">
+        <h2>Movimento</h2>
+        <div class="linha-aj"><span>Animação de abertura<small>A que aparece enquanto o app carrega</small></span>
+          <button type="button" class="botao claro peq" data-ver-aberturas>Ver animações</button></div>
+        <div class="linha-aj"><span>Reduzir animações<small>Desliga abertura, entradas e transições</small></span>
+          <label class="chave"><input type="checkbox" id="reduzir-animacoes"><i></i></label></div>
+      </section>
+      </div>
+      <div class="aj-painel" data-aj-painel="dinheiro" hidden>
+      <section class="grupo-aj">
+        <h2>Patrimônio</h2>
+        <label id="aj-investido-manual">Quanto você tem investido hoje, com os rendimentos
+          <input id="investido-hoje" data-dinheiro inputmode="decimal" placeholder="o saldo que aparece no app do banco">
+          <small class="dica" id="investido-info"></small></label>
+        <label>Seu investimento rende (% do CDI)
+          <input data-cfg="cdi_percentual" inputmode="decimal" placeholder="115">
+          <small class="dica">Usado no painel, nos objetivos e no simulador. O CDI vem do Banco Central e atualiza sozinho.</small></label>
+        <label id="lbl-saldo-real">Quanto tem nas suas contas hoje <input id="saldo-real" inputmode="decimal" placeholder="a soma dos saldos dos bancos">
+          <small class="dica">Sem bancos conectados, o app calcula o saldo pelos lançamentos. Diga o valor real e ele acerta a diferença. Com bancos conectados, isso é automático.</small></label>
+        <label>FGTS <input data-cfg="fgts" inputmode="decimal"></label>
+      </section>
+      <section class="grupo-aj">
+        <h2>Salário</h2>
+        <label>Quando você recebe
+          <select id="sal-tipo">
+            <option value="">Não informar (conta até o fim do mês)</option>
+            <option value="ultimo_util">Último dia útil do mês</option>
+            <option value="ultimo">Último dia do mês</option>
+            <option value="util">Dia útil do mês (ex: 5º dia útil)</option>
+            <option value="dia">Num dia fixo (ex: dia 10)</option>
+            <option value="quinzenal">Duas vezes: dia 15 e último dia útil</option>
+            <option value="cada14">A cada 14 dias</option>
+          </select></label>
+        <label id="sal-n-rot" hidden>Qual dia útil <input id="sal-n" type="number" min="1" max="22" inputmode="numeric" placeholder="5"></label>
+        <label id="sal-dia-rot" hidden>Que dia <input id="sal-dia" type="number" min="1" max="31" inputmode="numeric" placeholder="10"></label>
+        <label id="sal-base-rot" hidden>Um dia em que recebeu <input id="sal-base" type="date"></label>
+        <small class="dica" id="sal-prox"></small>
+      </section>
+      <section class="grupo-aj">
+        <h2>Automação</h2>
+        <div class="linha-aj"><span>Seus hábitos<small>Lugares, pessoas de Pix e contas fixas: o app usa pra acertar a categoria sozinho</small></span>
+          <button type="button" class="botao claro peq" data-abrir-habitos>Editar</button></div>
+        <div class="linha-aj"><span>Categorias e formas de pagamento<small>Crie, renomeie e tire categorias; cashback de cada cartão</small></span>
+          <button type="button" class="botao claro peq" data-abrir-listas>Editar</button></div>
+      </section>
+      <section class="grupo-aj">
+        <h2>Histórico</h2>
+        <div class="linha-aj"><span>Motivo principal de cada mês<small>Aparece no gráfico de economia do painel</small></span>
+          <button type="button" class="botao claro peq" data-abrir-motivos>Editar motivos</button></div>
+      </section>
+      </div>
+      <div class="aj-painel" data-aj-painel="conta" hidden>
+      <section class="grupo-aj">
+        <h2>Você</h2>
+        <label>Seu nome <input data-cfg="nome" maxlength="40" placeholder="como aparece pra outra pessoa"></label>
+        <div class="linha-aj"><span id="conta-email"></span><a class="botao claro" href="/cdn-cgi/access/logout" data-sair-conta><span data-icone="logout"></span>Sair</a></div>
+        <p class="dica" id="sync-aj"></p>
+      </section>
+      <section class="grupo-aj" id="aj-casal">
+        <h2>Conta de casal</h2>
+        <div id="casal-corpo"></div>
+      </section>
+      <section class="grupo-aj" id="aj-bancos">
+        <h2>Seus bancos</h2>
+        <div id="bancos-corpo"></div>
+      </section>
+      <section class="grupo-aj">
+        <h2>Seus dados</h2>
+        <div class="linha-aj"><span>Importar planilha<small>Traz o seu histórico de um Excel ou CSV (data, descrição, valor...)</small></span>
+          <button type="button" class="botao claro peq" data-importar><span data-icone="upload"></span>Importar</button></div>
+        <div class="linha-aj"><span>Baixar tudo<small>Uma cópia de todos os seus dados, num arquivo</small></span>
+          <a class="botao claro peq" href="/api/conta/exportar" download><span data-icone="download"></span>Baixar</a></div>
+        <div class="linha-aj"><span>Termos e privacidade<small>O que o app guarda e como</small></span>
+          <a class="botao claro peq" href="/termos.html" target="_blank" rel="noopener">Ler</a></div>
+        <div class="linha-aj"><span>Excluir minha conta<small>Apaga tudo de vez. Não tem volta</small></span>
+          <button type="button" class="botao claro peq perigo" data-excluir-conta>Excluir</button></div>
+      </section>
+      </div>
+      <div class="aj-painel" data-aj-painel="admin" hidden>
+      <section class="grupo-aj aj-admin" id="admin-suporte">
+        <h2>Chamados</h2>
+        <div id="admin-chamados"><p class="dica">Carregando…</p></div>
+      </section>
+      <section class="grupo-aj aj-admin">
+        <h2>Pessoas usando o app</h2>
+        <div id="admin-corpo"><p class="dica">Carregando…</p></div>
+      </section>
+      </div>
+      <div class="aj-painel" data-aj-painel="ajuda" hidden>
+      <section class="grupo-aj">
+        <h2>Começar e mostrar</h2>
+        <div class="linha-aj"><span>Modo demonstração<small>Troca tudo por uma conta de exemplo (Alex e Sam) onde dá pra testar tudo, inclusive IA e áudio. Ao desligar, tudo volta ao original</small></span>
+          <label class="chave"><input type="checkbox" id="modo-demo"><i></i></label></div>
+        <div class="linha-aj"><span>Boas-vindas<small>Rever o passo a passo do começo: nome, conta de casal, planilha e bancos</small></span>
+          <button type="button" class="botao claro peq" data-boas-vindas><span data-icone="rocket"></span>Abrir</button></div>
+      </section>
+      <section class="grupo-aj" id="aj-suporte">
+        <h2>Suporte</h2>
+        <div class="linha-aj"><span>Falar com o suporte<small>Erro, lançamento errado, dúvida ou ideia. Valores e nomes chegam escondidos</small></span>
+          <button type="button" class="botao peq" data-novo-chamado><span data-icone="lifebuoy"></span>Abrir</button></div>
+        <div id="suporte-lista"></div>
+      </section>
+      </div>
+    </div>
+  </section>
+
+  <dialog class="dlg-carteira" id="dlg-invest" aria-label="Investimentos"><div class="cart-corpo"></div></dialog>
+<dialog class="dlg-carteira" id="dlg-cartoes" aria-label="Cartões de crédito"><div class="cart-corpo"></div></dialog>
+<dialog class="dlg-carteira" id="dlg-fixas" aria-label="Contas fixas"><div class="cart-corpo"></div></dialog>
+<dialog id="dlg-motivos" data-sem-descartar>
+    <div class="dlg-corpo"><h2>Motivo principal de cada mês (<span data-ano></span>)</h2>
+      <p class="dica">Uma frase curta pro que mais pesou no mês. Aparece no gráfico de economia.</p>
+      <div id="motivos"></div>
+      <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-motivos>Pronto</button></span></div></div>
+  </dialog>
+
+  <!-- filtros do painel novo: folha que sobe de baixo (celular) ou abre do lado (computador) -->
+  <div class="folha-fundo" id="folha" hidden>
+    <div class="folha" role="dialog" aria-modal="true" aria-label="Filtros">
+      <div class="folha-alca"></div>
+      <header><h2>Mais filtros</h2><button class="link" data-f-limpar>Limpar</button><button class="ic-btn" data-fechar-folha aria-label="Fechar"><span data-icone="x"></span></button></header>
+      <section><h3>Meta de investimento</h3>
+        <p class="dica" id="f-meta-dica">Vazio usa a do plano (tela Objetivos).</p>
+        <div class="meta-linha"><span>R$</span><input id="f-meta" data-dinheiro inputmode="decimal" placeholder="do plano"></div>
+        <input id="f-meta-range" type="range" min="0" max="5000" step="50" aria-label="Meta de investimento"></section>
+      <section><h3>Categoria</h3><div class="chips" id="f-cats"></div></section>
+      <section><h3>Forma de pagamento</h3><div class="chips" id="f-formas"></div></section>
+      <footer><button class="botao largo" data-fechar-folha>Ver resultado</button></footer>
+    </div>
+  </div>
+
+  <!-- período: só mês e ano, que é o que mais muda -->
+  <div class="folha-fundo leve" id="folha-periodo" hidden>
+    <div class="folha periodo" role="dialog" aria-modal="true" aria-label="Período">
+      <div class="folha-alca"></div>
+      <header><h2>Período</h2><div class="seg peq" id="p-anos"></div><button class="ic-btn so-celular" data-fechar-folha aria-label="Fechar"><span data-icone="x"></span></button></header>
+      <div class="chips" id="p-atalhos"></div>
+      <div class="grade-meses-p" id="p-meses"></div>
+      <p class="dica" id="p-resumo"></p>
+      <footer class="so-celular"><button class="botao largo" data-fechar-folha>Pronto</button></footer>
+    </div>
+  </div>
+
+  <dialog id="dlg-obj">
+    <form method="dialog" id="form-obj" autocomplete="off" novalidate>
+      <h2 id="obj-titulo">Novo objetivo</h2>
+      <p class="dica">Cada objetivo recebe uma porcentagem de tudo que você investir daqui pra frente. Sem precisar lançar nada à mão.</p>
+      <div class="obj-icones" id="obj-icones"></div>
+      <div class="grade-form">
+        <label class="largo">Nome <input name="nome" maxlength="60" placeholder="Viagem pro Japão, carro novo…"></label>
+        <label>Quanto quer juntar <span class="dinheiro"><span>R$</span><input name="alvo" data-dinheiro inputmode="decimal" placeholder="20.000"></span></label>
+        <label id="obj-pct-rot">Quanto de cada investimento vai pra ele <span class="dinheiro"><input name="pct" data-dinheiro inputmode="decimal" placeholder="20"><span>%</span></span>
+          <small class="dica" id="obj-pct-dica"></small></label>
+        <label>Já tem guardado pra ele <span class="dinheiro"><span>R$</span><input name="inicial" data-dinheiro inputmode="decimal" placeholder="0"></span>
+          <small class="dica">Parte do investido de hoje que já é dele.</small></label>
+        <label class="largo linha-check" id="obj-compart-rot" hidden><input type="checkbox" name="compartilhar">Compartilhar com <b id="obj-compart-nome"></b>: cada um coloca a sua parte e o valor soma</label>
+        <p class="largo obj-outro" id="obj-outro" hidden></p>
+        <div class="largo prazo-campo">
+          <span class="prazo-rot">Até quando (mês e ano)</span>
+          <div class="prazo-linha">
+            <select name="prazo_mes" aria-label="Mês"></select>
+            <select name="prazo_ano" aria-label="Ano"></select>
+            <span class="prazo-ou">ou daqui a</span>
+            <input name="prazo_n" type="number" min="1" max="360" inputmode="numeric" aria-label="Quantidade">
+            <select name="prazo_un" aria-label="Meses ou anos"><option value="m">meses</option><option value="a">anos</option></select>
+          </div>
+        </div>
+      </div>
+      <p class="erro-dlg" hidden></p>
+      <div class="acoes"><button type="button" class="perigo" id="obj-excluir">Excluir</button>
+        <span class="dir"><button type="button" class="botao claro" id="obj-cancelar">Cancelar</button><button class="botao">Salvar</button></span></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-plano">
+    <form method="dialog" id="form-plano" autocomplete="off" novalidate>
+      <h2 id="plano-titulo">Meta de investimento</h2>
+      <p class="dica" id="plano-dica"></p>
+      <div class="grade-form"><label class="largo">Quanto quer investir <span class="dinheiro"><span>R$</span><input id="plano-valor" data-dinheiro inputmode="decimal" placeholder="vazio = sem meta"></span></label>
+        <label class="largo linha-check" id="plano-seguintes-rot"><input type="checkbox" id="plano-seguintes">Usar o mesmo valor nos meses seguintes</label></div>
+      <p class="erro-dlg" hidden></p>
+      <div class="acoes"><span class="dir"><button type="button" class="botao claro" id="plano-cancelar">Cancelar</button><button class="botao">Salvar</button></span></div>
+    </form>
+  </dialog>
+
+  <dialog data-sem-descartar id="dlg-divisao">
+    <div class="dlg-corpo">
+      <h2>Divisão do investimento</h2>
+      <div id="divisao-corpo"></div>
+      <div class="acoes"><button type="button" class="botao claro" data-fechar-divisao>Fechar</button><span class="dir"><button type="button" class="botao" data-dividir><span data-icone="sparkles"></span>Dividir pelo que cada um precisa</button></span></div>
+    </div>
+  </dialog>
+
+  
+
+  <dialog id="dlg-notas-info" data-sem-descartar>
+    <div class="dlg-corpo"><h2>Anotações</h2>
+      <p>Reflexões e combinados pra lembrar depois, do seu jeito. Por exemplo: "estou gastando muito com iFood, a meta é 2 vezes por mês" ou "aprender a cozinhar pra gastar menos fora".</p>
+      <p>Dá pra fixar as mais importantes no topo, editar e apagar. Também dá pra anotar pelo chat começando com "anota:".</p>
+      <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-notas-info>Entendi</button></span></div></div>
+  </dialog>
+
+  <dialog id="dlg-obj-info" data-sem-descartar>
+    <div class="dlg-corpo"><h2>Objetivos</h2>
+      <p>Uma viagem, um carro, a faculdade, a reserva de emergência. Diga o valor e o prazo, e o app mostra quanto precisa por mês e se você está no ritmo.</p>
+      <p>Cada objetivo recebe uma porcentagem do que você investe todo mês (a meta do plano de investimento). Com a conta de casal, dá pra compartilhar um objetivo e juntar as partes dos dois.</p>
+      <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-obj-info>Entendi</button></span></div></div>
+  </dialog>
+
+  <dialog id="dlg-aberturas" data-sem-descartar class="dlg-aberturas">
+    <div class="dlg-corpo"><h2>Animação de abertura</h2>
+      <p class="ab-resumo" id="aberturas-resumo" aria-live="polite"></p>
+      <div class="aberturas-grade" id="aberturas-grade"></div>
+      <div class="acoes"><span class="dir"><button type="button" class="botao" data-fechar-aberturas>Pronto</button></span></div></div>
+  </dialog>
+
+
+  <dialog id="dlg-guardar">
+    <form method="dialog" id="form-guardar" autocomplete="off" novalidate>
+      <h2 id="guardar-titulo">Guardei</h2>
+      <div class="grade-form">
+        <label>Valor <span class="dinheiro"><span>R$</span><input name="valor" data-dinheiro="neg" inputmode="decimal" placeholder="0,00"></span></label>
+        <label>Mês <input name="mes" type="month"></label>
+        <label class="largo">Nota <input name="nota" maxlength="120" placeholder="opcional"></label>
+      </div>
+      <p class="erro-dlg" hidden></p>
+      <h3 class="sub-dlg">Ajustes feitos à mão</h3>
+      <ul class="guardar-lista" id="guardar-lista"></ul>
+      <div class="acoes"><span class="dir"><button type="button" class="botao claro" id="guardar-cancelar">Fechar</button><button class="botao">Salvar ajuste</button></span></div>
+    </form>
+  </dialog>
+
+  <dialog data-sem-descartar id="dlg-filtros-lanc">
+    <form method="dialog" id="form-filtros-lanc">
+      <h2>Filtros</h2>
+      <div class="grade-form">
+        <label>Ano <select id="f-ano"></select></label>
+        <label>Mês <select id="f-mes"></select></label>
+        <label>Categoria <select id="f-cat"></select></label>
+        <label>Tipo <select id="f-tipo"></select></label>
+        <label class="largo">Forma de pagamento <select id="f-forma"></select></label>
+      </div>
+      <div class="acoes"><button type="button" class="botao claro" id="limpar-filtros-lanc">Limpar filtros</button><span class="dir"><button class="botao">Ver lançamentos</button></span></div>
+    </form>
+  </dialog>
+
+  <dialog id="lanc">
+    <form method="dialog" id="form-lanc">
+      <h2 id="lanc-titulo">Lançamento</h2>
+      <p class="dica" id="lanc-dica"></p>
+      <div class="lanc-revisar" id="lanc-revisar" hidden></div>
+      <div class="grade-form">
+        <label>Data <input name="data" type="date" required></label>
+        <label>Valor <input name="valor" inputmode="decimal" required placeholder="0,00"></label>
+        <label>Tipo <select name="tipo" required></select></label>
+        <label>Categoria <select name="categoria_sel" class="sel-lanc" required></select><input name="categoria" hidden maxlength="60" autocomplete="off" placeholder="nome da nova categoria"></label>
+        <label>Forma de pagamento <select name="forma_sel" class="sel-lanc"></select><input name="forma" hidden maxlength="60" autocomplete="off" placeholder="nome da nova forma"></label>
+        <label>Cashback <input name="cashback" inputmode="decimal" placeholder="0,00"></label>
+        <label class="largo">Descrição <input name="descricao" maxlength="200"></label>
+        <label class="largo marca-lanc"><span><b>Gasto fixo</b><small>Conta que se repete todo mês (aluguel, plano, assinatura)</small></span><span class="chave"><input type="checkbox" name="fixo"><i></i></span></label>
+        <label class="largo marca-lanc"><span><b>Conta pro mês seguinte</b><small id="lanc-seguinte-dica">Fica no dia em que caiu, mas entra nas contas do mês seguinte (como o salário do fim do mês)</small></span><span class="chave"><input type="checkbox" name="seguinte"><i></i></span></label>
+      </div>
+      <datalist id="l-cats"></datalist><datalist id="l-formas"></datalist>
+      <p class="origem" id="lanc-origem"></p>
+      <div class="acoes"><button type="button" class="perigo" id="lanc-excluir">Excluir</button><span id="lanc-status"></span>
+        <span class="dir"><button type="button" class="botao claro" value="cancelar" id="lanc-cancelar">Cancelar</button><button class="botao" id="lanc-salvar" value="ok">Salvar</button></span></div>
+    </form>
+  </dialog>
+
+
+<div class="toast" id="ajustes-status" role="status" aria-live="polite"></div>
+</main>
+</div>
+
+<script src="/vendor/echarts.min.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

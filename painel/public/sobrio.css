@@ -1,0 +1,58 @@
+/* Estilo "Sóbrio": tons neutros e acabamento seco, sem gradiente, brilho, pílula em tudo, título pesado,
+   etiqueta em caixa alta nem efeito de pulo. Vale com html[data-estilo="sobrio"], o padrão; o estilo Colorido não muda */
+html[data-estilo="sobrio"] {
+  --n-bg: #121212 !important; --n-sup: #191919 !important; --n-sup2: #1f1f1f !important; --n-sup3: #262626 !important;
+  --n-borda: #2a2a2a !important; --n-borda2: #363636 !important;
+  --n-texto: #ebebe8 !important; --n-texto2: #a6a6a1 !important; --n-texto3: #7b7b77 !important;
+  --n-accent: #e9e4d6 !important; --n-accent-t: rgba(233, 228, 214, .10) !important;
+  --n-pos: #86c39a !important; --n-pos-t: rgba(134, 195, 154, .12) !important;
+  --n-neg: #e1907f !important; --n-neg-t: rgba(225, 144, 127, .12) !important;
+  --n-info: #93a9c7 !important; --n-info-t: rgba(147, 169, 199, .12) !important;
+}
+html[data-estilo="sobrio"] body { font-feature-settings: "tnum" 1; }
+html[data-estilo="sobrio"] .app { letter-spacing: 0; }
+
+/* superfícies lisas: sem gradiente, sem brilho, sem sombra colorida */
+html[data-estilo="sobrio"] .heroi,
+html[data-estilo="sobrio"] .destaque,
+html[data-estilo="sobrio"] .destaque.negativo,
+html[data-estilo="sobrio"] .heroi-invest,
+html[data-estilo="sobrio"] .heroi-itens li.pat { background: var(--n-sup) !important; border-color: var(--n-borda) !important; }
+html[data-estilo="sobrio"] .cartao { border-radius: 12px; border-color: var(--n-borda); box-shadow: none; }
+html[data-estilo="sobrio"] .obj-barra i, html[data-estilo="sobrio"] .heroi-obj i { background: var(--n-texto2) !important; }
+html[data-estilo="sobrio"] .barra { background: var(--n-bg) !important; backdrop-filter: none !important; }
+
+/* tipografia: peso médio, sem caixa alta espaçada, números alinhados */
+html[data-estilo="sobrio"] h1, html[data-estilo="sobrio"] h2, html[data-estilo="sobrio"] h3 { font-weight: 600 !important; letter-spacing: -.005em !important; }
+html[data-estilo="sobrio"] .heroi-valor, html[data-estilo="sobrio"] .kpi-valor { font-weight: 600 !important; letter-spacing: -.01em !important; }
+html[data-estilo="sobrio"] [class*="eyebrow"], html[data-estilo="sobrio"] #dlg-fixas h3, html[data-estilo="sobrio"] .pl-legenda,
+html[data-estilo="sobrio"] .hist-tit { text-transform: none !important; letter-spacing: 0 !important; }
+
+/* cantos: retângulo arredondado em vez de pílula em tudo */
+html[data-estilo="sobrio"] .chip, html[data-estilo="sobrio"] .etq, html[data-estilo="sobrio"] .seg,
+html[data-estilo="sobrio"] .seg button, html[data-estilo="sobrio"] .botao, html[data-estilo="sobrio"] .selo { border-radius: 7px !important; }
+html[data-estilo="sobrio"] .lanc-ic, html[data-estilo="sobrio"] .kpi-ic, html[data-estilo="sobrio"] .banco-logo { border-radius: 8px !important; }
+html[data-estilo="sobrio"] .dlg-carteira, html[data-estilo="sobrio"] dialog { border-radius: 14px !important; }
+
+/* botões: o principal é claro e seco; o resto é contorno */
+html[data-estilo="sobrio"] .botao { background: var(--n-accent); color: #141414; font-weight: 600; box-shadow: none; }
+html[data-estilo="sobrio"] .botao.claro { background: transparent; color: var(--n-texto); border: 1px solid var(--n-borda2); }
+html[data-estilo="sobrio"] .chip.ativo { background: var(--n-texto); color: #141414; border-color: var(--n-texto); }
+html[data-estilo="sobrio"] .seg button.ativo { box-shadow: none; background: var(--n-sup3); }
+
+/* navegação: marca discreta no item ativo */
+html[data-estilo="sobrio"] .nav-item.ativo .nav-ic { background: rgba(255, 255, 255, .08); color: var(--n-texto); }
+html[data-estilo="sobrio"] .nav { background: var(--n-bg) !important; border-color: var(--n-borda) !important; }
+
+/* assistente: botão liso, sem esfera brilhante nem pulo */
+html[data-estilo="sobrio"] .fab-chat { background: var(--n-sup3) !important; color: var(--n-texto) !important; border: 1px solid var(--n-borda2); box-shadow: 0 6px 16px rgba(0, 0, 0, .35) !important; border-radius: 14px; }
+html[data-estilo="sobrio"] .fab-chat:hover, html[data-estilo="sobrio"] .cartao:hover, html[data-estilo="sobrio"] .botao:hover { transform: none !important; }
+html[data-estilo="sobrio"] .fab { border-radius: 14px; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
+
+/* cores de valor mais calmas; destaque amarelo vira tinta */
+html[data-estilo="sobrio"] .pos { color: var(--n-pos); } html[data-estilo="sobrio"] .neg { color: var(--n-neg); }
+html[data-estilo="sobrio"] .etq.revisar, html[data-estilo="sobrio"] .etq.fixo { background: rgba(255, 255, 255, .07); color: var(--n-texto2); }
+
+/* movimento: sem brilho correndo nem entrada voando */
+html[data-estilo="sobrio"] .esqueleto i { animation-duration: 2.4s; }
+html[data-estilo="sobrio"] .tem-novo::after { box-shadow: none; }

@@ -1,0 +1,36 @@
+name: testar telas
+
+# todas as telas do app na demonstração, no tamanho de celular e de computador (uns 8 minutos).
+# Não trava a publicação: roda quando pedido e toda segunda, e o GitHub avisa por e-mail se falhar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 11 * * 1"
+
+jobs:
+  telas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: painel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: servidor de teste e telas
+        run: |
+          pip install --quiet playwright openpyxl
+          printf 'DEV_EMAIL=teste@exemplo.com\nCHAVE_CRIPTO=%s\n' "$(openssl rand -base64 32)" > .dev.vars
+          grep -v '^account_id' wrangler.toml | sed '/^\[ai\]/,/^binding = "AI"/d' > wrangler.e2e.toml
+          npx --yes wrangler@4 d1 migrations apply DB --local -c wrangler.e2e.toml > /dev/null
+          (npx --yes wrangler@4 dev -c wrangler.e2e.toml --ip 127.0.0.1 --port 8787 > /tmp/dev.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
+          python3 e2e/ui.py http://127.0.0.1:8787 ambos
+      - name: fotos do que falhou
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos-e2e
+          path: /tmp/e2e-fotos
+          if-no-files-found: ignore
