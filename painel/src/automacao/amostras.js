@@ -1,4 +1,4 @@
-// Amostras de cada banco: a forma de cada tipo de transação que o Meu Pluggy manda, sem dado pessoal.
+// Amostras de cada banco: a forma de cada tipo de transação que o Pluggy Passport manda, sem dado pessoal.
 // Servem pra três coisas: ver no Admin quando aparece um formato novo, mostrar o que o app decidiu com ele
 // e virar teste (test/bancos), pra que mexer na regra de um banco não quebre outro sem ninguém ver
 import { normalizar, transacao } from './texto.js';
@@ -79,7 +79,7 @@ export const motivoGeral = m => {
 
 export function decisoes(res) {
   const d = new Map();
-  for (const lc of res.lancamentos) for (const id of lc.origem || []) d.set(id, `lançada: ${lc.categoria} · ${lc.forma}${lc.revisar || lc.sugerido ? ' (pra revisar)' : ''}`);
+  for (const lc of res.lancamentos) for (const id of lc.origem || []) d.set(id, `lançada: ${lc.categoria} · ${lc.forma}${lc.revisar ? ' (pra revisar)' : ''}`);
   for (const [t, m] of res.ignoradas) d.set(t.id, `ignorada: ${motivoGeral(m)}`);
   for (const [t, m] of res.nao_lancadas) d.set(t.id, `não lançada: ${motivoGeral(m)}`);
   for (const [lc] of res.duplicadas) for (const id of lc.origem || []) d.set(id, 'duplicada: já estava na base');

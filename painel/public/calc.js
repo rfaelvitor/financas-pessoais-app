@@ -6,6 +6,9 @@ export const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 
 export const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 const SAIDA = 'SAÍDA';
+// linha que junta o mês de quem deixou os lançamentos borrados (vem pronta do servidor): entra nos totais, nunca em lista
+export const TOTAL_MES = '[total do mês]';
+const totalDoMes = r => (r.descricao || '').startsWith(TOTAL_MES);
 const ENTRADA = 'ENTRADA';
 
 // linhas chegam da API como [data, categoria, tipo, forma, descricao, valor, cashback]
@@ -176,7 +179,7 @@ export function pagina1(p, f) {
   // no casal, o mesmo nome de gasto de cada um fica separado e com a etiqueta de quem
   const porDesc = new Map();
   for (const r of filtrar(p, f, REGRAS.top5)) {
-    if (r.tipo !== SAIDA) continue;
+    if (r.tipo !== SAIDA || totalDoMes(r)) continue;
     const k = `${r.quem}\u0000${r.descricao}`;
     porDesc.set(k, somaCent(porDesc.get(k) || 0, r.valor));
   }
@@ -202,10 +205,17 @@ export function pagina1(p, f) {
   };
 }
 
+// o ajuste das contas e o investido informado valem a partir deste ano, no app e no servidor.
+// Não muda quando o ano vira, senão o acumulado some em 1º de janeiro
+export const ANO_BASE = 2026;
+// marca do que a IA categorizou e só espera um "confere"
+export const SUGERIDA = 'categoria sugerida pela IA, confira';
+export const desdeBase = p => Object.entries(p.linhas || {}).flatMap(([ano, ls]) => (Number(ano) >= ANO_BASE ? ls : []));
+
 // Saldos: o Power BI não deixa os filtros mexerem nesses cards
 export function saldos(p) {
   // dinheiro vivo não sai do banco: o ajuste da nuvem também é calculado sem ele
-  const rs = p.atual.filter(r => r.forma !== 'Dinheiro');
+  const rs = desdeBase(p).filter(r => r.forma !== 'Dinheiro');
   const b = basicos(rs);
   const inv = soma(rs, r => r.categoria === 'Investimento');
   const res = soma(rs, r => r.categoria === 'Resgate');
@@ -216,47 +226,66 @@ export function saldos(p) {
   // com a carteira lida pela Pluggy, vale o saldo de verdade (com os rendimentos)
   // sem carteira da Pluggy, o cofrinho entra estimado: aplicado pelos lançamentos + rendimentos que a leitura registrou
   const investimento = p.investimentos?.length || p.rendFora?.length ? carteira(p, pelosLanc).total : pelosLanc;
-  return { contas, investimento, total: somaCent(contas, investimento), fgts: Number(p.config.fgts) || 0 };
+  return { contas, investimento, pelosLanc, total: somaCent(contas, investimento), fgts: Number(p.config.fgts) || 0 };
 }
 
-// carteira por instituição. O que a Pluggy enxerga entra com saldo e rendimento reais; o resto
-// (o cofrinho do Mercado Pago, que não aparece como investimento) é o aplicado pelos lançamentos
-// menos o que a Pluggy já cobre, somado aos rendimentos que a leitura registrou
+// o que a pessoa informou e lançou e os bancos não mostram. O saldo lido dos cofrinhos já traz o rendimento e o
+// informado não, então ele volta pra conta. Com cofrinho lido, sobra de poucos reais é imposto ou arredondamento
+function restoDe(p, pelosLanc) {
+  const principal = (p.investimentos || []).reduce((t, a) => somaCent(t, a.investido ?? a.saldo ?? 0), 0);
+  const rend = (p.rendFora || []).filter(r => r.coberto).reduce((t, r) => somaCent(t, r.valor || 0), 0);
+  const resto = somaCent(somaCent(pelosLanc, -principal), rend);
+  return rend && resto <= 5 ? 0 : Math.max(resto, 0);
+}
+
+// cofrinho lido do banco (o estimado pelos lançamentos tem ext_id 'cofrinho')
+export const ehCofrinho = a => a.subtipo === 'Cofrinho' && a.ext_id !== 'cofrinho';
+
+// carteira por instituição. O que a Pluggy enxerga entra com saldo e rendimento reais (os cofrinhos, só com o saldo);
+// o resto é o aplicado pelos lançamentos menos o que a Pluggy já cobre, somado aos rendimentos que a leitura registrou
 export function carteira(p, pelosLanc) {
   const grupos = new Map();
-  let principal = 0;
   for (const a of p.investimentos || []) {
     const g = grupos.get(a.instituicao) || { instituicao: a.instituicao, valor: 0, investido: 0, ativos: [] };
     g.valor = somaCent(g.valor, a.saldo || 0);
     g.investido = somaCent(g.investido, a.investido ?? a.saldo ?? 0);
     g.ativos.push(a);
     grupos.set(a.instituicao, g);
-    principal = somaCent(principal, a.investido ?? a.saldo ?? 0);
   }
   const lista = [...grupos.values()].sort((x, y) => y.valor - x.valor);
-  const restoAplicado = somaCent(pelosLanc, -principal);
-  const rendFora = (p.rendFora || []).filter(r => !grupos.has(r.instituicao));
+  // no casal a conta é de cada um: o que o banco mostra de uma pessoa não desconta do informado pela outra
+  const restoAplicado = p.dono === 'casal' && p.porDono ? Object.values(p.porDono).reduce((t, q) => somaCent(t, restoDe(q, saldos(q).pelosLanc)), 0) : restoDe(p, pelosLanc);
+  const rendFora = (p.rendFora || []).filter(r => !r.coberto && !grupos.has(r.instituicao));
+  // aplicações e resgates do cofrinho vêm dos lançamentos
+  const todas = Object.values(p.linhas || {}).flat();
+  const doCofrinho = todas.filter(r => ['Investimento', 'Resgate'].includes(r.categoria) && /cofrinho|mercado ?pago/i.test(r.descricao || ''));
+  const movs = doCofrinho.map(r => ({ data: r.data, tipo: r.categoria === 'Resgate' ? 'SELL' : 'BUY', valor: r.valor })).sort((a, b) => b.data.localeCompare(a.data));
+  // cofrinhos que o banco mandou: o que já renderam está no saldo, aqui é só pra mostrar
+  let cofrinhoMp = null;
+  for (const g of lista) if (g.ativos.some(ehCofrinho)) {
+    g.cofrinhos = true;
+    // no casal o banco vem com o nome de quem é
+    g.rendLido = (p.rendFora || []).filter(r => r.coberto && r.instituicao.split(' · ')[0] === g.instituicao).reduce((t, r) => somaCent(t, r.total || 0), 0);
+    if (/mercado ?pago/i.test(g.instituicao)) { cofrinhoMp = g; g.movs = movs; }
+  }
   if (restoAplicado > 0.5 || rendFora.length) {
-    const temMp = (p.atual || []).some(r => r.categoria === 'Investimento' && /mercado ?pago/i.test(r.descricao || ''));
+    const temMp = !cofrinhoMp && desdeBase(p).some(r => r.categoria === 'Investimento' && /mercado ?pago/i.test(r.descricao || ''));
     const nome = rendFora[0]?.instituicao || (temMp ? 'Mercado Pago' : 'Outros investimentos');
     // valor: rendimentos depois de a pessoa dizer quanto tinha (entram no saldo); total: tudo que a leitura já viu (só pra mostrar)
     const rend = rendFora.reduce((t, r) => somaCent(t, r.valor || 0), 0);
     const rendLido = rendFora.reduce((t, r) => somaCent(t, r.total ?? r.valor ?? 0), 0);
     const aplicado = Math.max(restoAplicado, 0), saldo = somaCent(aplicado, rend);
-    // o cofrinho vira um ativo como os outros: aplicações e resgates vêm dos lançamentos
-    const todas = Object.values(p.linhas || {}).flat();
-    const doCofrinho = todas.filter(r => ['Investimento', 'Resgate'].includes(r.categoria) && /cofrinho|mercado ?pago/i.test(r.descricao || ''));
+    // o cofrinho estimado vira um ativo como os outros
     const taxaTxt = doCofrinho.map(r => (r.descricao || '').match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:do\s*)?CDI/i)).find(Boolean);
     const taxa = taxaTxt ? Number(taxaTxt[1].replace(',', '.')) : Number(String(p.config?.cdi_percentual || '').replace(',', '.')) || null;
-    const movs = doCofrinho.map(r => ({ data: r.data, tipo: r.categoria === 'Resgate' ? 'SELL' : 'BUY', valor: r.valor })).sort((a, b) => b.data.localeCompare(a.data));
     const ehMp = temMp || /mercado ?pago/i.test(nome);
     const ativo = { ext_id: 'cofrinho', instituicao: nome, nome: ehMp ? 'Cofrinho Mercado Pago' : 'Outros investimentos', subtipo: ehMp ? 'Cofrinho' : null, codigo: null,
-      saldo, investido: aplicado, taxa, indexador: taxa ? 'CDI' : null, vencimento: null, movs, rendDesde: rendFora.length ? true : null, rendLido };
+      saldo, investido: aplicado, taxa, indexador: taxa ? 'CDI' : null, vencimento: null, movs: cofrinhoMp ? [] : movs, rendDesde: rendFora.length ? true : null, rendLido };
     lista.push({ instituicao: nome, valor: saldo, investido: aplicado, ativos: [ativo], estimado: true, rendLido });
   }
   const total = lista.reduce((t, g) => somaCent(t, g.valor), 0);
   // o ganho mostrado do cofrinho é o que a leitura já viu render, mesmo antes da data em que a pessoa informou o saldo
-  const ganho = lista.reduce((t, g) => somaCent(t, g.estimado ? Math.max(g.rendLido || 0, somaCent(g.valor, -g.investido)) : somaCent(g.valor, -g.investido)), 0);
+  const ganho = lista.reduce((t, g) => somaCent(t, g.estimado ? Math.max(g.rendLido || 0, somaCent(g.valor, -g.investido)) : somaCent(somaCent(g.valor, -g.investido), g.rendLido || 0)), 0);
   return { total, ganho, lista };
 }
 
@@ -333,7 +362,7 @@ export function contasFixasPendentes(P, hoje = new Date()) {
   const grupo = ym => {
     const g = new Map();
     for (const l of todas) {
-      if (l.tipo !== 'SAÍDA' || !/fixo/i.test(l.descricao) || !l.data?.startsWith(ym)) continue;
+      if (l.tipo !== 'SAÍDA' || !/fixo/i.test(l.descricao) || totalDoMes(l) || !l.data?.startsWith(ym)) continue;
       const k = chaveFixa(l.descricao), x = g.get(k) || { nome: l.descricao.replace(/\s*-\s*fixo\b/i, '').trim(), total: 0, n: 0, dia: l.data.slice(8), quem: l.quem };
       x.total += l.valor || 0; x.n++; g.set(k, x);
     }

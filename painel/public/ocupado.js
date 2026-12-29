@@ -1,6 +1,6 @@
 // enquanto algo está sendo gravado: o botão que a pessoa tocou fica "carregando" e não aceita outro toque,
 // e uma barrinha no topo mostra que o app está trabalhando. Vale pra tudo que grava (POST, PUT, DELETE)
-const FORA = /^\/api\/(chat|push|avisos|cdi|ui)/;
+const FORA = /^\/api\/(chat|push|avisos|cdi|ui|sincronizar\?volta)/;
 let ultimo = null, pendentes = 0, alvoAtual = null, soltar = null;
 
 function marcarToque(el) { if (el) ultimo = { el, t: Date.now() }; }

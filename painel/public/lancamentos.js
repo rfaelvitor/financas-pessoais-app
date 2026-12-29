@@ -6,6 +6,7 @@ import { m, oculto } from './novo.js';
 import { conta, soLeitura, nomeEu, nomeParceiro, alheio, borrao, valorBorrado } from './contas.js';
 import { confirmar } from './campos.js';
 import { emojiDe, urlEmoji } from './emoji.js';
+import { sugestoes } from './divisao.js';
 import { proximasFixas, carregarFixas, fixasCarregadas, invalidarFixas } from './fixas.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -29,7 +30,7 @@ let cache = { base: null, linhas: [] };
 let limite = PAGINA;
 let editando = null;
 let rapido = '';
-let rateios = [];
+let rateios = [], todosRateios = false;
 let deExtrato = null;   // item de "Não lançadas" que está virando lançamento
 
 // filtros rápidos (chips); os avançados ficam no botão Filtros
@@ -102,13 +103,16 @@ export function iniciarLista(c) {
   $('#novo-lanc-fab').onclick = () => abrir(null);
   $('#exportar').onclick = exportar;
   $('#rateios-lista').onclick = e => {
+    if (e.target.closest('[data-mais-rateios]')) { todosRateios = true; desenharRateios(); return; }
     const art = e.target.closest('[data-rateio]');
     if (!art) return;
     const c = e.target.closest('[data-dividir-com]'), a = e.target.closest('[data-rateio-acao]');
-    if (c) resolverRateio(art.dataset.rateio, { acao: 'dividir', lancamento_id: Number(c.dataset.dividirCom) });
+    if (c) resolverRateio(art.dataset.rateio, { acao: 'dividir', lancamento_ids: c.dataset.dividirCom.split(',').map(Number) });
+    else if (e.target.closest('[data-escolher]')) escolherGasto(rateios.find(r => r.id === Number(art.dataset.rateio)));
     else if (a) resolverRateio(art.dataset.rateio, { acao: a.dataset.rateioAcao });
   };
   $('#tabela-lista').onclick = e => {
+    if (e.target.closest('[data-confirmar-ia]')) { confirmarSugeridas(); return; }
     if (e.target.closest('.mais')) { limite += PAGINA; desenharTabela(); return; }
     if (e.target.closest('[data-todos-prox]')) { todosProximos = !todosProximos; futurosAbertos = true; desenharTabela(); return; }
     const lx = e.target.closest('[data-lancar-extrato]');
@@ -146,14 +150,17 @@ export async function mostrarLista(recarregar = false) {
     // na primeira vez mostra o esqueleto; recarregando, a lista atual fica até a nova chegar
     if (cache.base !== chave) $('#tabela-lista').innerHTML = `<div class="esqueleto">${'<i></i>'.repeat(6)}</div>`;
     try {
-      let linhas = (await pedir('/api/lancamentos')).lancamentos;
+      const r1 = await pedir('/api/lancamentos');
+      let linhas = r1.lancamentos, borrado = !!r1.borrado;
       // no casal junta os dois, cada linha com o nome de quem lançou
       if (casal && conta.info?.parceiro) {
-        const dela = (await pedir('/api/lancamentos', { headers: { 'x-conta': conta.info.parceiro.dono } })).lancamentos;
+        const r2 = await pedir('/api/lancamentos', { headers: { 'x-conta': conta.info.parceiro.dono } });
+        const dela = r2.lancamentos;
+        borrado = !!r2.borrado;
         linhas = linhas.map(l => ({ ...l, quem: nomeEu() })).concat(dela.map(l => ({ ...l, quem: nomeParceiro() })))
           .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
       }
-      cache = { base: chave, linhas };
+      cache = { base: chave, linhas, borrado };
     } catch (e) {
       $('#tabela-lista').innerHTML = `<div class="vazio">Não consegui carregar: ${esc(e.message)}</div>`;
       return;
@@ -162,7 +169,7 @@ export async function mostrarLista(recarregar = false) {
   }
   // Pix de pessoa esperando "de qual gasto era a parte" (só na própria conta)
   rateios = [];
-  if (!casal && conta.visao !== 'parceiro') rateios = (await pedir('/api/rateios').catch(() => ({ rateios: [] }))).rateios || [];
+  if (!casal && conta.visao !== 'parceiro') rateios = ((await pedir('/api/rateios').catch(() => ({ rateios: [] }))).rateios || []).map(r => ({ ...r, candidatos: sugestoes(cache.linhas, r, r.pessoa) }));
   desenharTabela();
 }
 
@@ -236,12 +243,44 @@ function desenharRateios() {
   const el = $('#rateios-lista');
   el.hidden = !rateios.length || !['', 'revisar'].includes(rapido);
   if (el.hidden) return;
-  el.innerHTML = `<h3>${icone('arrows-exchange', 16)}Pix pra dividir</h3>` + rateios.map(r => `<article class="rateio" data-rateio="${r.id}">
+  // os mais novos à mostra, o resto recolhido
+  const mostrar = todosRateios ? rateios : rateios.slice(0, 2), faltam = rateios.length - mostrar.length;
+  const bate = r => r.candidatos.some(c => c.provavel);
+  el.innerHTML = `<h3>${icone('arrows-exchange', 16)}Pix pra dividir</h3>` + mostrar.map(r => `<article class="rateio" data-rateio="${r.id}">
     <p><b>${esc(r.nome)}</b> te mandou <b>${oculto() ? m(0) : C.moeda(r.valor)}</b> em ${dataBr(r.data).slice(0, 5)}. Era a parte em qual gasto?</p>
-    <div class="rateio-cands">${r.candidatos.length ? r.candidatos.map(c => `<button type="button" class="rateio-cand" data-dividir-com="${c.id}"><span>${esc(c.descricao)}<small>${dataBr(c.data).slice(0, 5)} · ${esc(c.categoria)}</small></span><b>${oculto() ? m(0) : C.moeda(c.valor)}</b></button>`).join('')
-      : '<p class="dica">Nenhum gasto parecido nos 10 dias antes.</p>'}</div>
-    <div class="rateio-acoes"><button type="button" class="link" data-rateio-acao="nao">Não era divisão</button><button type="button" class="link" data-rateio-acao="entrada">Lançar como dinheiro recebido</button></div>
-  </article>`).join('');
+    ${bate(r) ? '' : `<p class="dica">Nenhum gasto bate com esse valor.${r.candidatos.length ? ' Os mais perto:' : ''}</p>`}
+    <div class="rateio-cands">${r.candidatos.map(c => `<button type="button" class="rateio-cand${c.provavel ? ' provavel' : ''}" data-dividir-com="${c.ids}"><span>${esc(c.descricao)}<small>${dataBr(c.data).slice(0, 5)} · ${oculto() ? esc(c.categoria) : esc(c.motivo)}</small></span><b>${oculto() ? m(0) : C.moeda(c.valor)}</b></button>`).join('')}</div>
+    <div class="rateio-acoes"><button type="button" class="link" data-escolher>Escolher outro gasto</button><button type="button" class="link" data-rateio-acao="nao">Não era divisão</button><button type="button" class="link" data-rateio-acao="entrada">Lançar como dinheiro recebido</button></div>
+  </article>`).join('') + (faltam ? `<button type="button" class="link" data-mais-rateios>${faltam === 1 ? 'Ver mais 1' : `Ver mais ${faltam}`}</button>` : '');
+}
+
+// a pessoa marca de qual gasto era, um ou mais (duas cobranças da mesma viagem, por exemplo)
+function escolherGasto(r) {
+  let d = $('#dlg-gasto');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dlg-gasto'; d.dataset.semDescartar = ''; document.body.append(d); }
+  const marcados = new Set(), dist = l => Math.abs(new Date(l.data) - new Date(r.data));
+  const gastos = cache.linhas.filter(l => l.tipo === 'SAÍDA' && l.valor > 0 && l.data).sort((a, b) => dist(a) - dist(b));
+  d.innerHTML = `<div class="dlg-corpo"><h2>De qual gasto era?</h2>
+    <p class="dica">${esc(r.nome)} te mandou ${oculto() ? m(0) : C.moeda(r.valor)} em ${dataBr(r.data).slice(0, 5)}. Dá pra marcar mais de um.</p>
+    <label class="busca">${icone('search', 16)}<input type="search" placeholder="Buscar descrição ou valor" aria-label="Buscar gasto"></label>
+    <div class="rateio-cands gasto-lista"></div>
+    <div class="acoes"><small class="gasto-soma" aria-live="polite"></small><span class="dir"><button type="button" class="botao" disabled>Dividir</button></span></div></div>`;
+  const lista = d.querySelector('.gasto-lista'), busca = d.querySelector('input'), ok = d.querySelector('.acoes .botao');
+  const desenhar = () => {
+    const t = busca.value.trim().toLowerCase();
+    const ls = gastos.filter(l => marcados.has(l.id) || !t || `${l.descricao} ${l.categoria} ${String(l.valor).replace('.', ',')}`.toLowerCase().includes(t)).slice(0, 30);
+    lista.innerHTML = ls.map(l => `<label class="rateio-cand"><input type="checkbox" value="${l.id}"${marcados.has(l.id) ? ' checked' : ''}><span>${esc(l.descricao || l.categoria)}<small>${dataBr(l.data).slice(0, 5)} · ${esc(l.categoria)}</small></span><b>${oculto() ? m(0) : C.moeda(l.valor)}</b></label>`).join('') || '<p class="dica">Nenhum gasto com isso.</p>';
+  };
+  const somar = () => {
+    const soma = gastos.filter(l => marcados.has(l.id)).reduce((s, l) => s + l.valor, 0), cabe = soma >= r.valor - 0.005;
+    ok.disabled = !marcados.size || !cabe;
+    d.querySelector('.gasto-soma').textContent = !marcados.size ? '' : !cabe ? 'O Pix é maior. Marque mais um' : oculto() ? '' : `Fica em ${C.moeda(soma - r.valor)} pra você`;
+  };
+  busca.oninput = desenhar;
+  lista.onchange = e => { const id = Number(e.target.value); if (e.target.checked) marcados.add(id); else marcados.delete(id); somar(); };
+  ok.onclick = () => { d.close(); resolverRateio(r.id, { acao: 'dividir', lancamento_ids: [...marcados] }); };
+  desenhar(); somar();
+  d.showModal();
 }
 
 async function resolverRateio(id, corpo) {
@@ -269,7 +308,9 @@ function desenharTabela() {
     + `${aplicado && aplicado !== liquido ? `<em>aplicou ${m(aplicado)} · resgatou ${m(Math.round((aplicado - liquido) * 1e4) / 1e4)}</em>` : ''}</span>`
     + `<span class="res"><small>Lançamentos</small><b>${ls.length}</b></span>`;
   $('#pag3').classList.toggle('censurado', oculto());
-  if (!ls.length) { $('#tabela-lista').innerHTML = '<div class="vazio">Nenhum lançamento com esses filtros.</div>'; return; }
+  // quem deixou tudo borrado não manda lançamento nenhum: no painel aparece só o total do mês
+  const borr = cache.borrado ? `<div class="vazio">${icone('lock', 16)} ${esc(nomeParceiro())} deixou os lançamentos borrados. No painel aparece só o total de cada mês.</div>` : '';
+  if (!ls.length) { $('#tabela-lista').innerHTML = borr || '<div class="vazio">Nenhum lançamento com esses filtros.</div>'; return; }
   const saldoDia = saldosPorDia();
   const hoje = C.hojeIso();
   // parcelas e lançamentos com data que ainda não chegou ficam recolhidos no topo: o primeiro dia que aparece é hoje
@@ -280,9 +321,10 @@ function desenharTabela() {
   const vistas = new Set();
   const fixasProx = todosProximos ? previstas : previstas.filter(x => (vistas.has(x.serie) ? false : vistas.add(x.serie)));
   const futuros = [...ls.filter(l => diaDe(l) > hoje), ...fixasProx].sort((a, b) => a.data.localeCompare(b.data)), presentes = ls.filter(l => !(diaDe(l) > hoje)).sort((a, b) => diaDe(b).localeCompare(diaDe(a)));
-  let html = '';
+  const sug = rapido === 'revisar' ? sugeridas() : [];
+  let html = sug.length > 1 ? `<div class="confirmar-ia"><span>${sug.length} com categoria sugerida pela IA</span><button type="button" class="botao claro peq" data-confirmar-ia>Confirmar todos</button></div>` : '';
   if (futuros.length) {
-    const total = futuros.filter(l => l.tipo === 'SAÍDA').reduce((t, l) => t + Math.round((l.valor || 0) * 100), 0) / 100;
+    const total = futuros.some(borrada) ? 0 : futuros.filter(l => l.tipo === 'SAÍDA').reduce((t, l) => t + Math.round((l.valor || 0) * 100), 0) / 100;
     const nPrev = fixasProx.length, nReal = futuros.length - nPrev;
     const resumo = [nReal ? `${nReal} ${nReal === 1 ? 'lançamento' : 'lançamentos'} com data futura` : '', nPrev ? `${nPrev} ${nPrev === 1 ? 'conta fixa prevista' : 'contas fixas previstas'}` : ''].filter(Boolean).join(' · ');
     const botao = previstas.length > fixasProx.length || todosProximos
@@ -291,7 +333,7 @@ function desenharTabela() {
       + `<b class="neg">${total ? (oculto() ? m(0) : C.moeda(-total)) : ''}</b>${icone('chevron-down', 16)}</summary>${grupos(futuros, null)}${botao}</details>`;
   }
   html += grupos(presentes.slice(0, limite), saldoDia, presentes);
-  $('#tabela-lista').innerHTML = html + (presentes.length > limite ? `<button class="botao claro mais">Mostrar mais (${presentes.length - limite})</button>` : '');
+  $('#tabela-lista').innerHTML = (borr ? borr.replace('class="vazio"', 'class="aviso-borrado"') : '') + html + (presentes.length > limite ? `<button class="botao claro mais">Mostrar mais (${presentes.length - limite})</button>` : '');
   $('#tabela-lista details.futuros')?.addEventListener('toggle', e => { futurosAbertos = e.target.open; });
 }
 let futurosAbertos = false, todosProximos = false;
@@ -351,7 +393,9 @@ function grupos(lista, saldoDia, todas = lista) {
     if (diaDe(l) !== dia) {
       if (dia !== null) html += '</div>';
       dia = diaDe(l);
-      const totalDia = todas.filter(x => diaDe(x) === dia && x.tipo === 'SAÍDA').reduce((s, x) => s + (x.valor || 0), 0);
+      const doDia = todas.filter(x => diaDe(x) === dia && x.tipo === 'SAÍDA');
+      // com linha borrada no dia, o total contaria o valor dela
+      const totalDia = doDia.some(borrada) ? 0 : doDia.reduce((s, x) => s + (x.valor || 0), 0);
       const sd = saldoDia?.get(dia);
       html += `<div class="dia"><h3><span>${nomeDia(dia)}</span><span class="dia-num">${totalDia ? `<small class="dia-gasto">${oculto() ? m(0) : C.moeda(-totalDia)}</small>` : ''}`
         + `${sd != null ? `<small class="dia-saldo" title="Saldo das contas no fim do dia">saldo <b class="${sd < 0 ? 'neg' : ''}">${m(sd)}</b></small>` : ''}</span></h3>`;
@@ -361,8 +405,9 @@ function grupos(lista, saldoDia, todas = lista) {
   return dia === null ? '' : html + '</div>';
 }
 
+const borrada = l => l.oculto || alheio(l.quem);
 function linhaLanc(l) {
-  if (l.oculto || alheio(l.quem)) {
+  if (borrada(l)) {
     const cls = (ICONE_TIPO[l.tipo] || ['', ''])[1];
     return `<div class="lanc censurado" title="Só ${esc(l.quem || nomeParceiro())} vê os detalhes">
       <span class="lanc-ic ${cls}">${icone(iconeCat(l), 18)}</span>
@@ -381,7 +426,7 @@ function linhaLanc(l) {
   const dom = logoDe(l), ic = iconeCat(l), emo = dom ? null : emojiDe(l.descricao);
   const volta = l.tipo === 'ENTRADA' || l.categoria === 'Resgate' || l.categoria === 'Rendimentos';
   const marca = (l.quem ? ` <span class="etq quem">${esc(l.quem)}</span>` : '') + (l.origem && !['planilha', 'copia', 'pluggy', 'fixo'].includes(l.origem) ? ` <span class="etq">${esc(l.origem)}</span>` : '');
-  const aviso = (l.privado && conta.info?.parceiro ? `<span class="etq privado" title="Borrado pra ${esc(nomeParceiro())}">${icone('lock', 11)}só seu</span>` : '') + (ehFixo(l) ? '<span class="etq fixo">fixo</span>' : '') + (l.revisar ? `<span class="etq revisar">${l.sugerido ? 'sugerido pela IA' : 'revisar'}</span>` : '')
+  const aviso = (l.privado && conta.info?.parceiro ? `<span class="etq privado" title="Borrado pra ${esc(nomeParceiro())}">${icone('lock', 11)}só seu</span>` : '') + (ehFixo(l) ? '<span class="etq fixo">fixo</span>' : '') + (l.revisar ? `<span class="etq revisar">${l.sugerido ? 'sugerido pela IA' : 'revisar'}</span>` : l.sugerido ? '<span class="etq" title="Categoria escolhida pela IA">IA</span>' : '')
     + (l.data_real && l.data_real !== l.data ? `<span class="etq competencia" title="Caiu em ${l.data_real.split('-').reverse().join('/')}, conta no mês de ${C.MESES_LONGOS[Number(l.data.slice(5, 7)) - 1].toLowerCase()}">conta pra ${C.MESES_LONGOS[Number(l.data.slice(5, 7)) - 1].toLowerCase()}</span>` : '');
   return `<button class="lanc" data-id="${l.id}">
       <span class="lanc-ic ${cls}${emo ? ' com-emoji' : ''}">${icone(ic, 18)}${dom ? `<img src="https://icons.duckduckgo.com/ip3/${dom}.ico" alt="" loading="lazy" onerror="this.remove()">` : emo ? `<img class="emo" src="${urlEmoji(emo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>
@@ -390,11 +435,11 @@ function linhaLanc(l) {
     </button>`;
 }
 
-// saldo das contas no fim de cada dia, só no ano do painel (é o único com saldo inicial conhecido).
+// saldo das contas no fim de cada dia, do ano base pra cá (antes dele não tem saldo inicial conhecido).
 // Mesma conta do card Contas: ajuste + entradas - saídas - aplicações + resgates + rendimentos
 function saldosPorDia() {
   const P = ctx.P(), mapa = new Map();
-  if (soLeitura() || !P?.atual?.length) return mapa;
+  if (soLeitura() || !P?.atual?.length || P.saldosOcultos) return mapa;
   const efeito = l => {
     const v = Math.round((Number(l.valor) || 0) * 1e4);
     let e = 0;
@@ -404,7 +449,7 @@ function saldosPorDia() {
   };
   const porDia = new Map();
   // igual ao card Contas: dinheiro vivo não passa pelo banco e parcela futura ainda não aconteceu
-  for (const l of P.atual) if (l.data) porDia.set(l.data, (porDia.get(l.data) || 0) + (l.forma === 'Dinheiro' ? 0 : efeito(l)));
+  for (const l of C.desdeBase(P)) if (l.data) porDia.set(l.data, (porDia.get(l.data) || 0) + (l.forma === 'Dinheiro' ? 0 : efeito(l)));
   let acc = Math.round((P.ajuste || 0) * 1e4);
   for (const d of [...porDia.keys()].sort()) { acc += porDia.get(d); mapa.set(d, Math.round(acc / 100) / 100); }
   return mapa;
@@ -486,15 +531,29 @@ function abrir(l, pre = null) {
   const rv = $('#lanc-revisar');
   let opcoes = [];
   try { opcoes = l?.opcoes ? JSON.parse(l.opcoes) : []; } catch { /* sem sugestões */ }
-  rv.hidden = !(l?.revisar && app);
+  rv.hidden = !((l?.revisar || l?.sugerido) && app);
   if (!rv.hidden) {
-    rv.innerHTML = `<p>${icone(l.sugerido ? 'sparkles' : 'info-circle', 16)}<span>${esc(l.revisar)}</span></p>`
+    rv.innerHTML = `<p>${icone(l.sugerido ? 'sparkles' : 'info-circle', 16)}<span>${esc(l.revisar || 'categoria escolhida pela IA')}</span></p>`
       + (opcoes.length ? `<div class="chips">${opcoes.map(o => `<button type="button" class="chip" data-opcao="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '')
-      + '<small>Ao salvar, sai da lista de revisão e as próximas desse estabelecimento já vêm assim.</small>';
+      + `<small>${!l.revisar ? 'Se estiver errada, troque: as outras desse lugar mudam junto' : l.revisar === C.SUGERIDA ? 'Ao salvar, as outras desse lugar saem da revisão junto' : 'Ao salvar, sai da lista de revisão'} e as próximas já vêm assim.</small>`;
     rv.onclick = e => { const b = e.target.closest('[data-opcao]'); if (b) { f.descricao.value = b.dataset.opcao; f.descricao.dispatchEvent(new Event('input', { bubbles: true })); } };
   }
   $('#lanc-salvar').textContent = l?.revisar && app ? 'Confirmar' : 'Salvar';
   $('#lanc').showModal();
+}
+
+// o que a IA pôs em Outros ela não soube dizer: esses continuam um por um
+const sugeridas = () => cache.linhas.filter(l => l.revisar === C.SUGERIDA && l.categoria !== 'Outros');
+async function confirmarSugeridas() {
+  const cats = new Map();
+  for (const l of sugeridas()) { const c = cats.get(l.categoria) || new Map(); c.set(l.descricao, (c.get(l.descricao) || 0) + 1); cats.set(l.categoria, c); }
+  const corpo = [...cats].map(([c, ls]) => `<p><b>${esc(c)}</b><br>${[...ls].map(([d, n]) => `${esc(d)}${n > 1 ? ` (${n})` : ''}`).join(', ')}</p>`).join('');
+  if (!(await confirmar({ titulo: 'Estão certas?', corpo: `${corpo}<p class="dica">As próximas compras desses lugares já vêm assim.</p>`, ok: 'Confirmar todos' }))) return;
+  try {
+    const r = await pedir('/api/lancamentos/confirmar', { method: 'POST' });
+    await mostrarLista(true); ctx.aoMudar();
+    ctx.avisar?.(`${r.confirmados} confirmados`);
+  } catch (e) { ctx.avisar?.(`Não deu: ${e.message}`); }
 }
 
 async function salvar() {
@@ -519,7 +578,8 @@ async function salvar() {
       .sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.linha - a.linha);
     $('#lanc').close();
     invalidarFixas();
-    desenharTabela();
+    if (r.parcelas) { await mostrarLista(true); ctx.avisar?.(`${corpo.privado ? 'Escondida' : 'À mostra'} com as outras parcelas`); }
+    else if (r.iguais) { await mostrarLista(true); ctx.avisar?.(r.iguais === 1 ? 'Mais 1 do mesmo lugar confirmado' : `Mais ${r.iguais} do mesmo lugar confirmados`); } else desenharTabela();
     ctx.aoMudar();
   } catch (e) { $('#lanc-status').textContent = `Não salvou: ${e.message}`; }
 }

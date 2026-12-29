@@ -7,7 +7,7 @@ import { confirmar } from './campos.js';
 import { m, oculto } from './novo.js';
 import { guardarNota } from './notas.js';
 import { carregarFixas, situacaoDoMes, mudarFixa, nomesFixas, fixasCarregadas, faltamNoMes } from './fixas.js';
-import { alheio, conta } from './contas.js';
+import { alheio, conta, donoAtual } from './contas.js';
 import { abrirCamada, fecharCamada } from './voltar.js';
 import { estadoAvisos, ligarAvisos, desligarAvisos, testarAvisos, listarAvisos, marcarLidos, listarAparelhos } from './avisos.js';
 
@@ -430,7 +430,7 @@ async function perguntarSemIa(texto) {
     try { r = await servidor('/api/chat/acao', { texto, fixas: fixasAgora, categorias: P.listas.despesas, formas: formasDe(P), objetivos: (P.objetivos || []).map(o => o.nome) }); } catch { r = null; }
     tirarPensando();
     const acoes = r?.acoes?.length ? r.acoes : daqui;
-    if (acoes.length) { responder([{ tipo: 'acoes', acoes, estado: 'aberto' }]); return; }
+    if (acoes.length) { responder([{ tipo: 'acoes', acoes, estado: 'aberto', dono: donoAtual() }]); return; }
     desenharConversa();
   }
   // contas fixas: o que já foi pago e o que falta, do mês ou do próximo
@@ -461,7 +461,7 @@ async function perguntarSemIa(texto) {
   if (i >= 0) conversa.splice(i, 1);
   if (r.lancamento) {
     const id = `r${Date.now()}`;
-    rascunhos.set(id, { l: r.lancamento, estado: 'aberto' });
+    rascunhos.set(id, { l: r.lancamento, estado: 'aberto', dono: donoAtual() });
     responder([{ tipo: 'lancamento', id }]);
   } else if (r.consulta) {
     responder(await executarConsulta(r.consulta));
@@ -484,7 +484,7 @@ async function executarPlano(p, texto) {
   if (p.tipo === 'lancamento') {
     return p.lancamentos.map((l, i) => {
       const id = `r${Date.now()}${i}`;
-      rascunhos.set(id, { l: { ...l, categoria: l.categoria || 'Outros', forma: l.forma || (l.tipo === 'ENTRADA' ? 'Pix' : 'Débito'), sugerido: !!l.sugerido }, estado: 'aberto' });
+      rascunhos.set(id, { l: { ...l, categoria: l.categoria || 'Outros', forma: l.forma || (l.tipo === 'ENTRADA' ? 'Pix' : 'Débito'), sugerido: !!l.sugerido }, estado: 'aberto', dono: donoAtual() });
       return { tipo: 'lancamento', id };
     });
   }
@@ -492,7 +492,7 @@ async function executarPlano(p, texto) {
     const r = await pedirAjuste(texto).catch(() => null);
     return r || [{ tipo: 'texto', texto: 'Não achei qual lançamento era. Diz o lugar, o valor ou o dia, tipo "o uber de 23 de ontem foi pra faculdade".' }];
   }
-  if (p.tipo === 'acoes') return [{ tipo: 'acoes', acoes: p.acoes, estado: 'aberto' }];
+  if (p.tipo === 'acoes') return [{ tipo: 'acoes', acoes: p.acoes, estado: 'aberto', dono: donoAtual() }];
   if (p.tipo === 'fixas') return respostaFixas(p.mes);
   if (p.tipo === 'resumo' && p.semana) { const r = await servidor('/api/chat/semana', {}); return (r.mensagens || []).map(({ de, ...x }) => x); }
   if (p.tipo === 'resumo') { const r = await servidor('/api/chat/resumo', { mes: p.mes }); return r.mensagens.map(({ de, ...x }) => x); }
@@ -572,10 +572,16 @@ function consultar(p) {
   const resto = rs.length > ord.length ? ` (${p.operacao === 'maiores' || !porData ? 'os maiores' : 'os mais recentes'} ${ord.length} abaixo)` : '';
   return [{ tipo: 'lista', texto: `${cab}${resto}:`, itens: ord.map(r => [`${dm(r.data)} · ${nomeR(r)}`, m(r.valor)]) }];
 }
+// com um gasto escondido recente, o painel borra o saldo da outra pessoa. Aqui também
+function saldoBorrado() {
+  const so = ctx.P().saldosOcultos;
+  return so && [{ tipo: 'texto', texto: `O saldo de ${so.quem} está borrado até ${dm(so.ate)}.` }];
+}
 function indicador(p) {
   const P = ctx.P();
   if (oculto() && p.nome !== 'salario') return [{ tipo: 'texto', texto: 'Os valores estão escondidos (o olho no topo). Abra o olho pra eu mostrar os números aqui.' }];
   const r = doMes(p.mes), nm = nomeMes(p.mes), s = C.saldos(P);
+  if (['saldo', 'patrimonio', 'sobra_fixas'].includes(p.nome) && P.saldosOcultos) return saldoBorrado();
   if (p.nome === 'saldo') return [{ tipo: 'texto', texto: `Nas contas hoje: ${m(s.contas)}. Investido: ${m(s.investimento)}. Total: ${m(s.total)}.` }];
   if (p.nome === 'patrimonio') return [{ tipo: 'texto', texto: `Patrimônio hoje: ${m(s.total)} (contas ${m(s.contas)} e investido ${m(s.investimento)}), sem contar o FGTS de ${m(s.fgts)}.` }];
   if (p.nome === 'investido') { const ap = C.aportesMes(P, C.filtrosVazios()); return [{ tipo: 'texto', texto: `Investido hoje: ${m(s.investimento)}. Em ${P.ano} você colocou ${m(ap.total)} líquido (aplicações menos resgates e rendimentos).` }]; }
@@ -616,9 +622,15 @@ function consultaLocal(t) {
 }
 const naoSei = () => [{ tipo: 'texto', texto: 'Não entendi. Dá pra perguntar sobre gastos do mês, de uma categoria, limite, maiores gastos, investimentos e saldo, ou lançar um gasto com o valor ("padaria 12 no pix").' }];
 
+// a conversa reabre com qualquer conta aberta, mas o que ficou por confirmar só vale na conta em que foi pedido
+function deOutraConta(x) {
+  if (!x.dono || x.dono === donoAtual()) return false;
+  ctx.avisar?.('Isso foi pedido em outra conta. Troque de conta pra confirmar', 5000);
+  return true;
+}
 async function salvarRascunho(id) {
   const r = rascunhos.get(id);
-  if (!r || r.estado !== 'aberto') return;
+  if (!r || r.estado !== 'aberto' || deOutraConta(r)) return;
   const l = r.l;
   try {
     await servidor('/api/lancamentos', { data: l.data, valor: l.valor, tipo: l.tipo, categoria: l.categoria, forma: l.forma, descricao: l.descricao || l.categoria.toLowerCase(), cashback: 0, origem: 'chat', chave: l.chave });
@@ -712,6 +724,7 @@ function entender(texto) {
     return [{ tipo: 'texto', texto: `Em ${P.ano} você investiu ${m(ap.total)} líquido (aplicações menos resgates e rendimentos). Hoje o investido está em ${m(C.saldos(P).investimento)}.` }];
   }
   if (/saldo|patrimonio|quanto tenho/.test(t)) {
+    if (ctx.P().saldosOcultos) return saldoBorrado();
     const s = C.saldos(ctx.P());
     return [{ tipo: 'texto', texto: `Patrimônio hoje: ${m(s.total)} (contas ${m(s.contas)} e investido ${m(s.investimento)}), sem contar o FGTS de ${m(s.fgts)}.` }];
   }
@@ -823,7 +836,7 @@ async function pedirApi(url, metodo, corpo) {
 }
 async function aplicarAcoes(i) {
   const msg = conversa[i];
-  if (!msg || msg.estado !== 'aberto') return;
+  if (!msg || msg.estado !== 'aberto' || deOutraConta(msg)) return;
   msg.estado = 'aplicando'; desenharConversa();
   const P = ctx.P(), cfg = P.config || {};
   let cb = {};
@@ -885,11 +898,12 @@ async function respostaFixas(qual) {
   const h = new Date(), atual = ym(h.getFullYear(), h.getMonth() + 1), mes = /^\d{4}-\d{2}$/.test(qual || '') ? qual : qual === 'proximo' ? proxMes(atual) : atual;
   const todas = situacaoDoMes(d?.itens || [], mes), puladas = todas.filter(x => x.status === 'pulada'), l = todas.filter(x => x.status !== 'pulada');
   if (!l.length) return [{ tipo: 'texto', texto: `Não achei contas fixas pra ${nomeMes(mes)}. Marque um lançamento como "Gasto fixo" (no lápis) ou cadastre em Ajustes → Automação → Seus hábitos.` }];
-  const nome = x => (x.oculto || alheio(x.quem) ? 'conta da outra pessoa' : x.nome) + (x.quem ? ` (${x.quem})` : '');
+  const deles = x => x.oculto || alheio(x.quem), valor = x => (deles(x) ? '—' : m(x.valor));
+  const nome = x => (deles(x) ? 'conta da outra pessoa' : x.nome) + (x.quem ? ` (${x.quem})` : '');
   const pagas = l.filter(x => x.status === 'pago'), faltam = l.filter(x => x.status !== 'pago');
   const soma = a => a.reduce((t, x) => t + x.valor, 0);
-  const itens = [...faltam.map(x => [`${nome(x)} · ${x.status === 'lancado' ? 'lançada, sem cobrança no banco ainda' : `falta, dia ${Number(x.previsto.slice(8, 10))}`}`, m(x.valor)]),
-    ...pagas.map(x => [`${nome(x)} · paga ${x.quando ? dm(x.quando) : ''}`, m(x.valor)]), ...puladas.map(x => [`${nome(x)} · não vai ter neste mês`, '—'])];
+  const itens = [...faltam.map(x => [`${nome(x)} · ${x.status === 'lancado' ? 'lançada, sem cobrança no banco ainda' : `falta, dia ${Number(x.previsto.slice(8, 10))}`}`, valor(x)]),
+    ...pagas.map(x => [`${nome(x)} · paga ${x.quando ? dm(x.quando) : ''}`, valor(x)]), ...puladas.map(x => [`${nome(x)} · não vai ter neste mês`, '—'])];
   return [{ tipo: 'lista', texto: `Contas fixas de ${nomeMes(mes)}: ${m(soma(l))} no total. ${pagas.length ? `Já pagas: ${m(soma(pagas))}. ` : ''}${faltam.length ? `Faltam: ${m(soma(faltam))}.` : 'Nenhuma falta.'}`, itens },
     { tipo: 'texto', texto: 'Dá pra ver mês a mês no Painel, em "Saldo após as fixas" → Todas as fixas.' }];
 }

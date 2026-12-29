@@ -75,7 +75,7 @@ Tipos de plano (campo "tipo"):
 6. "fixas": ver as contas fixas (o que pagou e o que falta). "mes": "AAAA-MM".
 7. "resumo": fechamento de um mês. "mes": "AAAA-MM". Pra semana ("como foi a semana?"), "semana": true.
 8. "revisao": o que está pra revisar/confirmar.
-9. "conversa": cumprimento, agradecimento, dúvida sobre como usar o app. "resposta": até 3 frases curtas, sem números. O que o app faz: lê os bancos sozinho (Meu Pluggy), lança gastos por texto ou áudio, responde quanto gastou com qualquer coisa em qualquer período, compara meses, mostra contas fixas e quanto sobra até o salário, corrige lançamentos, muda contas fixas, categorias, metas, objetivos e a aparência pelo chat, guarda anotações e tem conta de casal.
+9. "conversa": cumprimento, agradecimento, dúvida sobre como usar o app. "resposta": até 3 frases curtas, sem números. O que o app faz: lê os bancos sozinho (Pluggy Passport), lança gastos por texto ou áudio, responde quanto gastou com qualquer coisa em qualquer período, compara meses, mostra contas fixas e quanto sobra até o salário, corrige lançamentos, muda contas fixas, categorias, metas, objetivos e a aparência pelo chat, guarda anotações e tem conta de casal.
 10. "esclarecer": falta uma informação essencial pra agir (ex. "lança 50" sem dizer o quê). "resposta": a pergunta, curta.
 
 Regras:

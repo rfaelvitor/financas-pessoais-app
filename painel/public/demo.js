@@ -4,6 +4,9 @@
 // mas sem tocar nos dados da conta (cabeçalho x-demo)
 
 import { chaveFixa, lerAjustesFixas, montarFixas, aplicarMudanca, regraFixa, ehDaFixa } from './fixas-base.js';
+import { soTotais } from './privacidade.js';
+import { dividir } from './divisao.js';
+import { ANO_BASE, SUGERIDA } from './calc.js';
 
 const CHAVE = 'painel-demo';
 const lerValor = v => { const n = Number(String(v ?? '').replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
@@ -81,7 +84,7 @@ function bancos(hoje, semente = 77, nomes = ['Nubank', 'Inter'], ini = [2100, 64
   for (let i = 70; i >= 0; i--) {
     const d = new Date(hoje); d.setDate(d.getDate() - i);
     a = Math.max(200, a + (r() - 0.5) * 260); b = Math.max(50, b + (r() - 0.5) * 90);
-    lista.push({ dia: iso(d), banco: nomes[0], valor: cent(a) }, { dia: iso(d), banco: nomes[1], valor: cent(b) });
+    lista.push({ dia: iso(d), banco: nomes[0], valor: cent(a), lido_em: new Date(`${iso(d)}T00:20:00`).toISOString() }, { dia: iso(d), banco: nomes[1], valor: cent(b), lido_em: new Date(d.getTime() - 864e5).toISOString() });
   }
   return lista;
 }
@@ -103,9 +106,9 @@ function listaInicial(hoje, dono) {
   }
   if (dono === EU) {
     const extra = [
-      [diasAtras(hoje, 1), 'Alimentação', 'Crédito', 'RESTAURANTE MADERO', 128.6, 'A IA achou que é Alimentação. Confere?', 1, ['Alimentação', 'Lazer']],
+      [diasAtras(hoje, 1), 'Alimentação', 'Crédito', 'RESTAURANTE MADERO', 128.6, SUGERIDA, 1, ['Alimentação', 'Lazer']],
       [diasAtras(hoje, 2), 'Outros', 'Pix', 'PIX ENVIADO JOAO P SILVA', 60, 'Pix pra uma pessoa: não deu pra saber a categoria', 0, ['Lazer', 'Presentes', 'Outros']],
-      [diasAtras(hoje, 3), 'Transporte', 'Crédito', 'PG *99 TECNOLOGIA', 23.4, 'A IA achou que é Transporte. Confere?', 1, ['Transporte']],
+      [diasAtras(hoje, 3), 'Transporte', 'Crédito', 'PG *99 TECNOLOGIA', 23.4, SUGERIDA, 1, ['Transporte']],
     ];
     for (const [data, categoria, forma, descricao, valor, revisar, sugerido, opcoes] of extra) {
       lista.push({ ano: Number(data.slice(0, 4)), linha: 9000 + lista.length, data, mes: MES_PLANILHA[Number(data.slice(5, 7)) - 1], categoria, tipo: 'SAÍDA', forma, descricao, valor, cashback: 0, origem: 'pluggy', ext_id: null, revisar, sugerido, opcoes: JSON.stringify(opcoes), chave: descricao.toLowerCase(), nota: null, criado_em: agoraIso(), alterado_em: null });
@@ -127,11 +130,11 @@ function listaInicial(hoje, dono) {
 }
 
 function ajusteDe(lista, bancosLista, hoje) {
-  const ano = hoje.getFullYear(), fim = iso(hoje);
+  const fim = iso(hoje);
   const ultimo = bancosLista.slice(-2).reduce((s, x) => s + x.valor, 0);
   let efeito = 0;
   for (const l of lista) {
-    if (l.ano !== ano || l.data > fim || l.forma === 'Dinheiro') continue;
+    if (l.ano < ANO_BASE || l.data > fim || l.forma === 'Dinheiro') continue;
     const v = l.valor;
     if (l.tipo === 'ENTRADA') efeito += v; else if (l.tipo === 'SAÍDA') efeito -= v;
     if (l.categoria === 'Investimento') efeito -= v; else if (l.categoria === 'Resgate' || l.categoria === 'Rendimentos') efeito += v;
@@ -228,11 +231,13 @@ function carteiraDemo(dono) {
     { ext_id: 'd2', instituicao: 'Banco Inter', nome: 'LCI Inter 2028', tipo: 'FIXED_INCOME', subtipo: 'LCI', codigo: 'LCI28B7', saldo: 5312.4, investido: 5000, taxa: 92, indexador: 'CDI', vencimento: `${hoje.getFullYear() + 2}-03-15`, atualizado_em: `${iso(hoje)}T10:30:00Z`,
       movs: [{ data: d(210), tipo: 'BUY', valor: 5000 }] },
     { ext_id: 'd3', instituicao: 'Nubank', nome: 'Tesouro Selic 2029', tipo: 'FIXED_INCOME', subtipo: 'TREASURY', codigo: 'LFT2029', saldo: 4120.8, investido: 3800, taxa: 100, indexador: 'SELIC', vencimento: '2029-03-01', atualizado_em: `${iso(hoje)}T10:30:00Z`, movs: [] },
+    { ext_id: 'cof:1', instituicao: 'Mercado Pago', nome: 'Viagem', subtipo: 'Cofrinho', saldo: 3860.3, investido: null, taxa: 115, indexador: 'CDI', atualizado_em: `${iso(hoje)}T10:30:00Z`, movs: [] },
+    { ext_id: 'cof:2', instituicao: 'Mercado Pago', nome: 'Emergência', subtipo: 'Cofrinho', saldo: 7980.75, investido: null, taxa: 105, indexador: 'CDI', atualizado_em: `${iso(hoje)}T10:30:00Z`, movs: [] },
   ] : [
     { ext_id: 'd4', instituicao: 'C6', nome: 'CDB C6 Bank', tipo: 'FIXED_INCOME', subtipo: 'CDB', codigo: 'CDBC6X', saldo: 3360.1, investido: 3100, taxa: 110, indexador: 'CDI', vencimento: `${hoje.getFullYear() + 1}-09-10`, atualizado_em: `${iso(hoje)}T10:30:00Z`, movs: [] },
   ];
   const investHist = [];
-  for (let n = 60; n >= 0; n -= 2) for (const iv of investimentos) { const f = 1 - n * 0.0006; investHist.push({ dia: d(n), instituicao: iv.instituicao, valor: Math.round(iv.saldo * f * 100) / 100, ganho: Math.round(((iv.saldo - iv.investido) - iv.investido * n * 0.0003) * 100) / 100 }); }
+  for (let n = 60; n >= 0; n -= 2) for (const iv of investimentos.filter(x => x.investido != null)) { const f = 1 - n * 0.0006; investHist.push({ dia: d(n), instituicao: iv.instituicao, valor: Math.round(iv.saldo * f * 100) / 100, ganho: Math.round(((iv.saldo - iv.investido) - iv.investido * n * 0.0003) * 100) / 100 }); }
   const cartoes = eu ? [
     { ext_id: 'c1', instituicao: 'Nubank', nome: 'Nubank Ultravioleta', final: '4417', bandeira: 'MASTERCARD', limite: 9000, disponivel: 7751.9, fatura: 1248.6, fechamento: d(-6), vencimento: d(-13), minimo: 267.69 },
     { ext_id: 'c2', instituicao: 'Banco Inter', nome: 'Inter Gold', final: '0921', bandeira: 'MASTERCARD', limite: 3500, disponivel: 3413.8, fatura: 86.2, fechamento: d(-15), vencimento: d(-22), minimo: 61.8 },
@@ -248,7 +253,7 @@ function carteiraDemo(dono) {
   ] : [cx('t10', 'c3', 6, 'Renner', 159.9, 'b3', 1, 4)];
   const faturas = eu ? [{ bill_id: 'b1', cartao_id: 'c1', vencimento: d(-13), total: 800.7 }, { bill_id: 'b2', cartao_id: 'c2', vencimento: d(-22), total: 21.9 }]
     : [{ bill_id: 'b3', cartao_id: 'c3', vencimento: d(-16), total: 159.9 }];
-  return { investimentos, investHist, cartoes, rendFora: eu ? [{ instituicao: 'Mercado Pago', valor: 12.4 }] : [], cartaoTx, faturas };
+  return { investimentos, investHist, cartoes, rendFora: eu ? [{ instituicao: 'Mercado Pago', valor: 12.4, total: 31.05, coberto: 1 }] : [], cartaoTx, faturas };
 }
 
 function extratoDemo(dono, tipo) {
@@ -284,14 +289,6 @@ function validar(c) {
   else if (c.seguinte == null && /^\d{4}-\d{2}-\d{2}$/.test(c.data_real || '')) dataReal = c.data_real;
   const dc = new Date(comp + 'T12:00:00Z');
   return { l: { data: comp, data_real: dataReal, ano: dc.getUTCFullYear(), mes: MES_PLANILHA[dc.getUTCMonth()], categoria: String(c.categoria), tipo: String(c.tipo).toUpperCase(), forma: String(c.forma || ''), descricao: String(c.descricao || ''), valor: Math.round(valor * 1e4) / 1e4, cashback: Number(String(c.cashback ?? 0).replace(',', '.')) || 0 } };
-}
-
-// mesmo critério do servidor pra sugerir qual gasto o Pix está dividindo
-function candidatosPix(lancs, r) {
-  const dif = (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5);
-  return lancs.filter(l => l.tipo === 'SAÍDA' && l.valor >= r.valor && !l.nota?.startsWith('Divisão') && l.categoria !== 'Moradia' && !/fixo/i.test(l.descricao))
-    .map(l => [Math.abs(dif(l.data, r.data)), l]).filter(([d]) => d <= 10)
-    .sort((a, b) => (b[1].categoria === 'Alimentação') - (a[1].categoria === 'Alimentação') || a[0] - b[0]).slice(0, 4).map(x => x[1]);
 }
 
 function resumoMes(dono, ym) {
@@ -330,8 +327,8 @@ function sincronizarDemo(dono) {
   if (c.lido) return { ok: true, recente: true, lido_em: c.lido, libera_em: new Date(new Date(c.lido).getTime() + 10 * 60000).toISOString() };
   const hoje = iso(new Date()), mes = MES_PLANILHA[Number(hoje.slice(5, 7)) - 1], ano = Number(hoje.slice(0, 4));
   const novos = [
-    { categoria: 'Alimentação', forma: 'Crédito', descricao: 'PADARIA PAO DOURADO', valor: 18.9, revisar: null, sugerido: 0, opcoes: null },
-    { categoria: 'Lazer', forma: 'Crédito', descricao: 'INGRESSO.COM', valor: 64, revisar: 'A IA achou que é Lazer. Confere?', sugerido: 1, opcoes: JSON.stringify(['Lazer', 'Outros']) },
+    { categoria: 'Alimentação', forma: 'Crédito', descricao: 'PADARIA PAO DOURADO', valor: 18.9, revisar: null, sugerido: 1, opcoes: null },
+    { categoria: 'Lazer', forma: 'Crédito', descricao: 'INGRESSO.COM', valor: 64, revisar: SUGERIDA, sugerido: 1, opcoes: JSON.stringify(['Lazer', 'Outros']) },
   ];
   for (const n of novos) c.lancs.push({ id: e.prox++, ano, linha: e.prox, data: hoje, mes, tipo: 'SAÍDA', cashback: 0, origem: 'pluggy', ext_id: null, chave: n.descricao.toLowerCase(), nota: null, criado_em: agoraIso(), alterado_em: null, ...n });
   c.lido = agoraIso();
@@ -353,14 +350,20 @@ export function respostaDemo(url, metodo, init = {}) {
   try { corpo = init.body ? JSON.parse(init.body) : {}; } catch { /* sem corpo */ }
   const feito = (r = { ok: true }, st = 200) => { guardarEstado(); return json(r, st); };
 
-  if (p === '/api/dados') return json(dadosDe(dono));
-  if (p === '/api/lancamentos' && metodo === 'GET') return json({ base: 'app', lancamentos: listaOrdenada(dono) });
+  // a conta de exemplo da outra pessoa deixa os lançamentos borrados: igual ao servidor, só o total do mês sai
+  if (p === '/api/dados') return json(dono === PAR ? soTotais(dadosDe(dono), c.config.nome, iso(new Date())) : dadosDe(dono));
+  if (p === '/api/lancamentos' && metodo === 'GET') return json(dono === PAR ? { base: 'app', lancamentos: [], borrado: true } : { base: 'app', lancamentos: listaOrdenada(dono) });
   if (p === '/api/lancamentos' && metodo === 'POST') {
     const { l, erro } = validar(corpo);
     if (erro) return json({ erro }, 400);
     const novo = { id: e.prox++, linha: e.prox, origem: corpo.origem === 'chat' ? 'chat' : 'manual', ext_id: null, revisar: null, sugerido: 0, opcoes: null, chave: corpo.chave || null, nota: null, criado_em: agoraIso(), alterado_em: agoraIso(), ...l };
     c.lancs.push(novo);
     return feito({ lancamento: novo }, 201);
+  }
+  if (p === '/api/lancamentos/confirmar') {
+    const ls = c.lancs.filter(l => l.revisar === SUGERIDA && l.categoria !== 'Outros');
+    for (const l of ls) Object.assign(l, { revisar: null, sugerido: 0 });
+    return feito({ ok: true, confirmados: ls.length });
   }
   const ml = p.match(/^\/api\/lancamentos\/(\d+)$/);
   if (ml) {
@@ -408,18 +411,19 @@ export function respostaDemo(url, metodo, init = {}) {
     const ym = /^\d{4}-\d{2}$/.test(String(corpo.mes || '')) ? corpo.mes : (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return iso(d).slice(0, 7); })();
     return json(resumoMes(dono, ym));
   }
-  if (p === '/api/chat/conversas' && metodo === 'GET') return json({ conversas: [...c.conversas].sort((a, b) => b.atualizada_em.localeCompare(a.atualizada_em)).map(({ id, titulo, criada_em, atualizada_em }) => ({ id, titulo, criada_em, atualizada_em })) });
+  if (p === '/api/chat/conversas' && metodo === 'GET') return json({ conversas: [...e.contas[EU].conversas].sort((a, b) => b.atualizada_em.localeCompare(a.atualizada_em)).map(({ id, titulo, criada_em, atualizada_em }) => ({ id, titulo, criada_em, atualizada_em })) });
   if (p === '/api/chat/conversas' && metodo === 'POST') {
     const cv = { id: e.prox++, titulo: String(corpo.titulo || 'Nova conversa').slice(0, 80), mensagens: corpo.mensagens || [], criada_em: agoraIso(), atualizada_em: agoraIso() };
-    c.conversas.push(cv);
+    e.contas[EU].conversas.push(cv);
     return feito({ id: cv.id });
   }
   const mc = p.match(/^\/api\/chat\/conversas\/(\d+)$/);
   if (mc) {
-    const cv = c.conversas.find(x => x.id === Number(mc[1]));
+    const eu = e.contas[EU];
+    const cv = eu.conversas.find(x => x.id === Number(mc[1]));
     if (!cv) return json({ erro: 'conversa não encontrada' }, 404);
     if (metodo === 'GET') return json(cv);
-    if (metodo === 'DELETE') { c.conversas = c.conversas.filter(x => x !== cv); return feito(); }
+    if (metodo === 'DELETE') { eu.conversas = eu.conversas.filter(x => x !== cv); return feito(); }
     if (corpo.titulo) cv.titulo = String(corpo.titulo).slice(0, 80);
     if (Array.isArray(corpo.mensagens)) cv.mensagens = corpo.mensagens.slice(-200);
     cv.atualizada_em = agoraIso();
@@ -476,26 +480,27 @@ export function respostaDemo(url, metodo, init = {}) {
     c.habitos = { lugares: corpo.lugares || [], pessoas: corpo.pessoas || [], salario: corpo.salario || null, titular: corpo.titular || [] };
     return feito({ ok: true, resolvidos: 0 });
   }
-  if (p === '/api/sincronizar') return json(sincronizarDemo(dono));
+  if (p === '/api/sincronizar') return json(dono === EU ? sincronizarDemo(dono) : { ok: true });
   const mx = p.match(/^\/api\/extrato\/(.+)\/lancar$/);
   if (mx) { (e.extratoLancados ||= []).push(decodeURIComponent(mx[1])); return feito(); }
   if (p === '/api/extrato') return json({ itens: extratoDemo(dono, u.searchParams.get('tipo')) });
 
   if (p === '/api/rateios' && metodo === 'GET') {
     const abertos = c.rateios.filter(r => r.status === 'nova');
-    return json({ rateios: abertos.map(r => ({ id: r.id, data: r.data, valor: r.valor, nome: r.nome, chave: r.chave, candidatos: candidatosPix(c.lancs, r) })) });
+    return json({ rateios: abertos.map(r => ({ id: r.id, data: r.data, valor: r.valor, nome: r.nome, chave: r.chave })) });
   }
   const mr = p.match(/^\/api\/rateios\/(\d+)$/);
   if (mr) {
     const r = c.rateios.find(x => x.id === Number(mr[1]) && x.status === 'nova');
     if (!r) return json({ erro: 'esse Pix já foi resolvido' }, 409);
     if (corpo.acao === 'dividir') {
-      const g = c.lancs.find(l => l.id === Number(corpo.lancamento_id));
-      if (!g) return json({ erro: 'gasto não encontrado' }, 404);
-      const novo = cent(Math.max(g.valor - r.valor, 0));
-      g.nota = `Divisão: o gasto original foi ${brl(g.valor)}. ${r.nome} devolveu ${brl(r.valor)} por Pix em ${r.data.split('-').reverse().join('/')}. Valor ajustado para ${brl(novo)}.`;
-      g.valor = novo; r.status = 'feito';
-      return feito({ ok: true, novo });
+      const ids = (corpo.lancamento_ids || [corpo.lancamento_id]).map(Number), gastos = c.lancs.filter(l => ids.includes(l.id));
+      if (!gastos.length) return json({ erro: 'gasto não encontrado' }, 404);
+      const mudam = dividir(gastos, r);
+      if (!mudam) return json({ erro: 'esse Pix é maior que o gasto. Marque mais de um' }, 400);
+      for (const x of mudam) Object.assign(c.lancs.find(l => l.id === x.id), { valor: x.valor, nota: x.nota });
+      r.status = 'feito';
+      return feito({ ok: true, novo: mudam[0].valor });
     }
     if (corpo.acao === 'nao') { r.status = 'nao'; return feito(); }
     if (corpo.acao === 'entrada') {
@@ -506,8 +511,8 @@ export function respostaDemo(url, metodo, init = {}) {
     return json({ erro: 'ação inválida' }, 400);
   }
 
-  if (p === '/api/avisos' && metodo === 'GET') return json({ avisos: [...c.avisos].sort((a, b) => b.id - a.id) });
-  if (p === '/api/avisos/lidos') { for (const a of c.avisos) a.lido = 1; return feito(); }
+  if (p === '/api/avisos' && metodo === 'GET') return json({ avisos: [...e.contas[EU].avisos].sort((a, b) => b.id - a.id) });
+  if (p === '/api/avisos/lidos') { for (const a of e.contas[EU].avisos) a.lido = 1; return feito(); }
 
   if (p === '/api/plano' && metodo === 'PUT') {
     const ano = Number(corpo.ano), meses = Array.isArray(corpo.meses) ? corpo.meses.map(Number) : [Number(corpo.mes)];

@@ -167,7 +167,7 @@ if (r.s === 200) {
   ok((await api(A, 'POST', `/api/suporte/${chA}/reabrir`, {})).s === 200 && (await api(A, 'GET', `/api/suporte/${chA}`)).j.status === 'aberto', 'reabrir chamado encerrado');
   ok((await api(B, 'POST', `/api/suporte/${chA}/reabrir`, {})).s === 404, 'outra conta não mexe no chamado');
   r = await api(null, 'GET', '/api/admin/formatos');
-  ok(r.s === 200 && Array.isArray(r.j.novos) && 'total' in r.j, 'admin vê os formatos dos bancos', JSON.stringify(r.j).slice(0, 120));
+  ok(r.s === 200 && Array.isArray(r.j.formatos) && 'novos' in r.j, 'admin vê os formatos dos bancos', JSON.stringify(r.j).slice(0, 120));
   r = await api(null, 'GET', '/api/admin/usuarios');
   ok(r.s === 200 && r.j.usuarios.every(u => 'saude' in u), 'cada conta vem com a linha de saúde');
 } else console.log('  (sem admin no ambiente local: fluxo do admin pulado)');
@@ -185,9 +185,21 @@ ok(r.j.contas?.convite, 'convite aparece pra outra pessoa', JSON.stringify(r.j.c
 ok((await api(B, 'POST', '/api/casal/aceitar', {})).s === 200, 'aceitar convite');
 await api(B, 'POST', '/api/lancamentos', { data: hoje, valor: 77, tipo: 'SAÍDA', categoria: 'Lazer', forma: 'Pix', descricao: 'segredo da outra pessoa' });
 r = await api(A, 'GET', '/api/lancamentos?base=app', null, { 'x-conta': donoB });
-ok(r.s === 200 && r.j.lancamentos.length === 1 && !JSON.stringify(r.j).includes('segredo'), 'lançamentos do outro chegam borrados', JSON.stringify(r.j).slice(0, 200));
-const lB = r.j.lancamentos[0]?.id;
+ok(r.s === 200 && r.j.borrado === true && r.j.lancamentos.length === 0 && !JSON.stringify(r.j).includes('segredo'), 'com tudo borrado nenhum lançamento do outro sai', JSON.stringify(r.j).slice(0, 200));
+const lB = (await api(B, 'GET', '/api/lancamentos?base=app')).j.lancamentos?.[0]?.id;
 ok((await api(A, 'PUT', `/api/lancamentos/${lB}`, { valor: 1 }, { 'x-conta': donoB })).s === 403, 'não edita lançamento borrado do outro');
+r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
+{
+  const ls = Object.values(r.j.anos || {}).flat();
+  ok(ls.length && ls.every(l => String(l[4]).startsWith('[total do mês]') && /^Gastos de |^Entradas de /.test(l[1]) && l[3] !== 'Pix') && !JSON.stringify(r.j).includes('segredo') && !r.j.cartaoTx?.length,
+    'com tudo borrado o painel recebe só o total do mês, sem categoria nem forma', JSON.stringify(ls).slice(0, 200));
+}
+await api(B, 'POST', '/api/push/teste', {});
+r = await api(A, 'GET', '/api/avisos', null, { 'x-conta': donoB });
+ok(r.s === 200 && JSON.stringify(r.j) === JSON.stringify((await api(A, 'GET', '/api/avisos')).j) && !r.j.avisos.some(a => a.tipo === 'teste'), 'com a conta do outro aberta, os avisos são os próprios', JSON.stringify(r.j).slice(0, 150));
+await api(A, 'POST', '/api/avisos/lidos', {}, { 'x-conta': donoB });
+r = await api(B, 'GET', '/api/avisos');
+ok(r.j.avisos?.length === 1 && !r.j.avisos[0].lido, 'nem são marcados como lidos por ele', JSON.stringify(r.j).slice(0, 150));
 r = await api(A, 'GET', '/api/fixas', null, { 'x-conta': donoB });
 ok(r.s === 200, 'fixas do outro');
 ok((await api(A, 'PUT', '/api/fixas', { acao: 'criar', nome: 'x', valor: 1 }, { 'x-conta': donoB })).s === 403, 'não muda fixas do outro');
@@ -199,12 +211,50 @@ r = await api(B, 'POST', '/api/lancamentos', { data: hoje, valor: 120, tipo: 'SA
 ok(r.j.lancamento?.privado === 1, 'marcar lançamento como privado');
 r = await api(A, 'GET', '/api/lancamentos?base=app', null, { 'x-conta': donoB });
 ok(JSON.stringify(r.j).includes('segredo') && !JSON.stringify(r.j).includes('presente surpresa'), 'privado fica borrado mesmo à mostra');
+ok(!r.j.lancamentos?.some(l => l.valor === 120), 'privado nem aparece na lista da outra pessoa (nem o valor)');
 r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
-ok(!JSON.stringify(r.j.anos || {}).includes('presente surpresa') && !('privados' in r.j), 'privado borrado no painel da outra pessoa');
+ok(!JSON.stringify(r.j.anos || {}).includes('presente surpresa') && !Object.values(r.j.anos || {}).flat().some(l => l[5] === 120) && !('privados' in r.j), 'privado some do painel da outra pessoa (sem linha pra ranquear)');
+ok(!r.j.ajuste?.length, 'sem ajuste de saldo, o valor do privado não sai sozinho', JSON.stringify(r.j.ajuste));
+ok(r.j.saldosOcultos?.ate >= hoje && !r.j.bancos?.length && !r.j.cartoes?.length && !r.j.faturas?.length, 'com privado recente, saldos e cartões borrados pra outra pessoa', JSON.stringify(r.j.saldosOcultos));
+r = await api(B, 'GET', '/api/dados');
+ok(!r.j.saldosOcultos && Object.values(r.j.anos || {}).flat().some(l => l[5] === 120), 'quem lançou vê tudo no próprio painel');
 r = await api(B, 'GET', '/api/lancamentos?base=app');
 ok(JSON.stringify(r.j).includes('presente surpresa'), 'quem lançou vê o privado normalmente');
 const lp = r.j.lancamentos?.find(l => l.descricao === 'presente surpresa')?.id;
 ok((await api(A, 'PUT', `/api/lancamentos/${lp}`, { privado: false }, { 'x-conta': donoB })).s === 403, 'a outra pessoa não tira o privado');
+// o nome do gasto escondido também não sai nos hábitos, nas contas fixas nem nas categorias
+await api(B, 'PUT', '/api/habitos', { lugares: [{ texto: 'ANEL', categoria: 'Lazer', descricao: 'joia' }, { texto: 'PADARIA', categoria: 'Alimentação', descricao: 'pão' }], pessoas: [], fixos: [{ nome: 'yoga', valor: '88', texto: 'YOGA', categoria: 'Lazer', forma: 'Pix' }, { nome: 'aluguel', valor: '900', texto: 'ALUGUEL', categoria: 'Moradia', forma: 'Pix' }], titular: [], salario: null });
+await api(B, 'POST', '/api/lancamentos', { data: hoje, valor: 88, tipo: 'SAÍDA', categoria: 'Bem Secreto', forma: 'Pix', descricao: 'yoga - fixo', privado: true });
+await api(B, 'POST', '/api/lancamentos', { data: hoje, valor: 230, tipo: 'SAÍDA', categoria: 'Lazer', forma: 'Pix', descricao: 'anel surpresa', privado: true, origem: 'chat', chave: 'joalheria' });
+r = await api(A, 'GET', '/api/habitos', null, { 'x-conta': donoB });
+ok(r.j.lugares.map(l => l.descricao).join() === 'pão', 'nem a regra que só serviu pra ele', JSON.stringify(r.j.lugares));
+ok(r.s === 200 && r.j.aprendido.correcoes.n > 0 && r.j.fixos.map(f => f.nome).join() === 'aluguel' && !/anel|joalheria|yoga/.test(JSON.stringify(r.j)), 'hábitos do outro sem o gasto escondido', JSON.stringify(r.j).slice(0, 300));
+await api(A, 'PUT', '/api/habitos', { ...r.j, fixos: r.j.fixos.map(f => ({ ...f, valor: '950' })) }, { 'x-conta': donoB });
+r = await api(B, 'GET', '/api/habitos');
+ok(r.j.lugares.map(l => l.descricao).sort().join() === 'joia,pão', 'salvar também não apaga a regra escondida', JSON.stringify(r.j.lugares));
+ok(r.j.fixos.map(f => `${f.nome} ${f.valor}`).sort().join() === 'aluguel 950,yoga 88' && r.j.aprendido.correcoes.exemplos.some(x => x.descricao === 'anel surpresa'), 'salvar os hábitos do outro não apaga a conta fixa escondida', JSON.stringify(r.j.fixos));
+r = await api(A, 'GET', '/api/fixas', null, { 'x-conta': donoB });
+ok(r.j.itens.some(i => i.nome === 'aluguel') && !/yoga/.test(JSON.stringify(r.j)) && !('dispensadas' in r.j) && !('mantidas' in r.j), 'contas fixas do outro sem a escondida', JSON.stringify(r.j).slice(0, 300));
+ok((await api(A, 'PUT', '/api/ajuste', { valor: 1, saldo_real: 1 }, { 'x-conta': donoB })).s === 403, 'só a própria pessoa informa o saldo dela');
+ok((await api(B, 'GET', '/api/fixas')).j.itens.some(i => i.nome === 'yoga'), 'quem escondeu continua vendo a conta fixa');
+r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
+ok(r.j.config.lista_despesas.length && !r.j.config.lista_despesas.includes('Bem Secreto') && (await api(B, 'GET', '/api/dados')).j.config.lista_despesas.includes('Bem Secreto'), 'categoria usada só no gasto escondido não sai', JSON.stringify(r.j.config.lista_despesas));
+// a categoria pode estar na lista que a pessoa salvou em Ajustes
+await api(B, 'POST', '/api/lancamentos', { data: '2025-03-10', valor: 60, tipo: 'SAÍDA', categoria: 'Joia Secreta', forma: 'Cartão Secreto', descricao: 'colar', privado: true });
+await api(B, 'PUT', '/api/listas', { despesas: [...r.j.config.lista_despesas, 'Bem Secreto', 'Joia Secreta', 'Viagem'], entradas: [], formas: [...r.j.config.lista_formas, 'Vale', 'Cartão Secreto'], cashback: { 'Cartão Secreto': 2 } });
+r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
+ok(!/Secret/.test(JSON.stringify(r.j.config)) && r.j.config.lista_despesas.includes('Viagem') && r.j.config.lista_formas.includes('Vale'), 'nem quando ela está na lista salva', JSON.stringify(r.j.config));
+r = await api(A, 'PUT', '/api/listas', { despesas: [...r.j.config.lista_despesas, 'Cinema'], entradas: [], formas: r.j.config.lista_formas, cashback: { Vale: 1 } }, { 'x-conta': donoB });
+ok(r.s === 200 && r.j.despesas.includes('Cinema') && !/Secret/.test(JSON.stringify(r.j)), 'salvar as listas do outro não mostra a escondida', JSON.stringify(r.j));
+const cb = (await api(B, 'GET', '/api/dados')).j.config;
+ok(cb.lista_despesas.includes('Joia Secreta') && cb.lista_despesas.includes('Cinema') && cb.lista_formas.includes('Cartão Secreto') && cb.cashback_formas['Cartão Secreto'] === 2 && cb.cashback_formas.Vale === 1, 'nem apaga a categoria, a forma e o cashback dela', JSON.stringify([cb.lista_despesas, cb.lista_formas, cb.cashback_formas]));
+await api(B, 'PUT', '/api/casal/privacidade', { mostrar: false });
+r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
+ok(!('lista_despesas' in r.j.config) && !('lista_formas' in r.j.config), 'com tudo borrado, nem os nomes das categorias', JSON.stringify(r.j.config).slice(0, 200));
+r = await api(A, 'GET', '/api/fixas', null, { 'x-conta': donoB });
+ok(r.j.itens.length === (await api(B, 'GET', '/api/fixas')).j.itens.length && r.j.itens.every(i => /^Conta fixa \d+$/.test(i.nome) && !i.categoria && !i.forma) && !/yoga|aluguel|Bem Secreto/i.test(JSON.stringify(r.j)) && !('dispensadas' in r.j),
+  'com tudo borrado, as contas fixas vêm todas e sem nome, categoria ou forma', JSON.stringify(r.j).slice(0, 400));
+await api(B, 'PUT', '/api/casal/privacidade', { mostrar: true });
 r = await api(A, 'POST', '/api/notas', { texto: 'nota do casal', casal: true });
 r = await api(B, 'GET', '/api/notas');
 ok(r.j.notas?.some(n => n.texto === 'nota do casal'), 'nota do casal aparece pra outra pessoa', JSON.stringify(r.j).slice(0, 150));
@@ -220,6 +270,19 @@ r = await api(B, 'GET', '/api/dados');
 ok(r.j.simulacoes?.some(x => x.id === sc && x.dono === donoA), 'cenário aparece pra outra pessoa, com quem criou', JSON.stringify(r.j.simulacoes || []).slice(0, 150));
 await api(B, 'DELETE', `/api/simulacoes/${sc}`);
 ok(!(await api(A, 'GET', '/api/dados')).j.simulacoes?.some(x => x.id === sc), 'a outra pessoa do casal também apaga o cenário');
+// com os lançamentos à mostra, o histórico do chat continua sendo só da própria pessoa
+const cB = (await api(B, 'POST', '/api/chat/conversas', { titulo: 'resumo da outra pessoa', mensagens: [{ de: 'bot', tipo: 'texto', texto: 'o maior foi presente surpresa' }] })).j.id;
+r = await api(A, 'GET', '/api/chat/conversas', null, { 'x-conta': donoB });
+ok(r.s === 200 && !JSON.stringify(r.j).includes('resumo da outra pessoa'), 'histórico do chat do outro não aparece', JSON.stringify(r.j).slice(0, 150));
+ok((await api(A, 'GET', `/api/chat/conversas/${cB}`, null, { 'x-conta': donoB })).s === 404, 'nem abre a conversa dele');
+await api(A, 'DELETE', `/api/chat/conversas/${cB}`, null, { 'x-conta': donoB });
+ok((await api(B, 'GET', `/api/chat/conversas/${cB}`)).s === 200, 'nem apaga');
+r = await api(A, 'POST', '/api/sincronizar', {}, { 'x-conta': donoB });
+ok(r.s === 200 && Object.keys(r.j).join() === 'ok', 'atualizar a conta do outro só diz se deu certo', JSON.stringify(r.j).slice(0, 150));
+await api(B, 'PUT', '/api/fixas', { acao: 'dispensar', nome: 'terapia' });
+r = await api(A, 'GET', '/api/dados', null, { 'x-conta': donoB });
+ok(r.s === 200 && !JSON.stringify(r.j.config).includes('terapia'), 'conta fixa do outro não sai nos dados do painel');
+ok(!('bases' in r.j) && (await api(B, 'GET', '/api/dados')).j.bases.app > 0, 'nem quantos lançamentos ele tem');
 r = await api(A, 'GET', '/api/dados', null, { 'x-conta': `u${'0'.repeat(10)}` });
 ok(r.s === 403 || r.s === 404 || r.j.dono === donoA, 'conta de estranho bloqueada', `${r.s} ${r.j?.dono}`);
 ok((await api(A, 'DELETE', '/api/casal')).s === 200, 'desfazer casal');

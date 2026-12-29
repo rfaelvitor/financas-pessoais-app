@@ -27,7 +27,8 @@ const contar = (tabelas, extra) => {
 
 const tabelas = consulta(TABELAS, remoto).map(r => r.name);
 const antes = contar(tabelas, remoto);
-wr(['d1', 'export', ...remoto, '--output', saida], { stdio: 'inherit' });
+// o wrangler mostra um link pro banco aberto, que não pode ficar no log
+wr(['d1', 'export', ...remoto, '--output', saida], { stdio: ['ignore', 'ignore', 'inherit'] });
 const depois = contar(tabelas, remoto);
 console.log(`exportado: ${(statSync(saida).size / 1024).toFixed(0)} KB, ${tabelas.length} tabelas`);
 

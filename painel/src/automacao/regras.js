@@ -274,6 +274,35 @@ function saida(cfg, tx, aprendizado, res) {
   return lc;
 }
 
+// cada conexão dá outro id pra mesma transação. Se uma igual já foi decidida e o id dela sumiu da leitura (a conexão
+// foi trocada), é a mesma. extrato: linhas guardadas das leituras anteriores
+export function jaDecididas(txs, vistos, extrato) {
+  const lidas = new Set(txs.flatMap(t => [t.id, t.id_antigo])), livres = new Map(), out = new Set();
+  // no cartão o id já diz a compra e a parcela: só o pedaço do cartão muda
+  const rastro = (id, data, valor) => id.startsWith('cc:') ? id.split(':').slice(2).join(':') : `${data}|${Math.round(valor * 100)}`;
+  for (const l of extrato) {
+    if (!vistos.has(l.tx_id) || lidas.has(l.tx_id)) continue;
+    const k = rastro(l.tx_id, l.data, l.valor);
+    livres.set(k, [...(livres.get(k) || []), l]);
+  }
+  const banco = (l, t) => l.instituicao === t.instituicao, texto = (l, t) => normalizar(l.descricao) === normalizar(t.titulo);
+  // a mais parecida primeiro: duas compras do mesmo valor no dia não podem trocar de lugar
+  for (const bate of [(l, t) => banco(l, t) && texto(l, t), texto, banco]) for (const t of txs) {
+    if (vistos.has(t.id) || out.has(t.id)) continue;
+    const iguais = livres.get(rastro(t.id, t.data, t.valor)) || [];
+    const i = iguais.findIndex(l => bate(l, t));
+    if (i >= 0) { iguais.splice(i, 1); out.add(t.id); }
+  }
+  // às vezes o banco troca o texto da compra no cartão depois de confirmar: mesmo cartão, dia, valor e parcela, e o texto antigo sumiu
+  const semTexto = id => id.split(':').filter((_, i) => i !== 4).join(':'), sobras = [...livres.values()].flat().filter(l => l.tx_id.startsWith('cc:'));
+  for (const t of txs) {
+    if (!t.id.startsWith('cc:') || vistos.has(t.id) || out.has(t.id)) continue;
+    const i = sobras.findIndex(l => semTexto(l.tx_id) === semTexto(t.id));
+    if (i >= 0) { sobras.splice(i, 1); out.add(t.id); }
+  }
+  return out;
+}
+
 // tira o que já existe na base (lançado à mão ou vindo da planilha), comparando data (±1 dia) e valor.
 // existentes: [{data, valor}] das linhas que não vieram desta automação
 // tolerancia: dias pra cada lado; na conferência a planilha da pessoa pode ter a data uns dias diferente do banco

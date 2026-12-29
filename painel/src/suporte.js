@@ -82,7 +82,7 @@ function limparRefs(refs) {
 // ---------- IA: revisar o texto ----------
 const SISTEMA = `Você ajuda a escrever chamados de suporte de um app de finanças pessoais em português do Brasil.
 O app tem: Painel (saldo, cartões de crédito, investimentos, receitas e despesas), Objetivos, Lançamentos (lista, filtros, revisar), Ajustes, Chat por texto e áudio, conta de casal, avisos no celular.
-Os bancos são lidos sozinhos pelo Meu Pluggy (que atualiza uma vez por dia); compras de cartão viram lançamentos, inclusive pendentes; dá pra importar planilha; tem contas fixas, previsão do mês e simulador.
+Os bancos são lidos sozinhos pelo Pluggy Passport (antigo Meu Pluggy); pra saldo na hora, no topo do painel tem o botão "Atualizar saldo", que abre o Pluggy Passport: lá é só tocar em Atualizar no banco e voltar pro app; compras de cartão viram lançamentos, inclusive pendentes; dá pra importar planilha; tem contas fixas, previsão do mês e simulador.
 Quem vai resolver é um desenvolvedor (com ajuda de outra IA) que NÃO pode ver os dados da pessoa.
 Responda SÓ com JSON: {"titulo": "...", "claro": "...", "perguntas": ["..."], "sensiveis": ["..."]}
 - titulo: até 60 caracteres, objetivo.

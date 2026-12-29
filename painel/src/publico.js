@@ -1,7 +1,9 @@
 import { REGRAS_GERAIS } from './automacao/regras.js';
-// Conta de cada pessoa: cadastro aberto, boas-vindas, bancos pelo Meu Pluggy dela, importar planilha,
+import { chaveFixa } from '../public/fixas-base.js';
+// Conta de cada pessoa: cadastro aberto, boas-vindas, bancos pelo Pluggy Passport dela, importar planilha,
 // exportar e excluir, limite de uso e o painel do admin. Um app só pra todo mundo: o que muda no código vale pra todos
-import { cliente, instituicao, nomeGenerico } from './automacao/pluggy.js';
+import { cliente, instituicao, nomeGenerico, situacaoDoBanco } from './automacao/pluggy.js';
+import { saldoFora } from './automacao/nuvem.js';
 
 const json = (corpo, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const agora = () => new Date().toISOString();
@@ -14,7 +16,7 @@ export const ehAdmin = (env, dono, email) => dono === 'rafael' || String(env.ADM
 // limites por dia de quem não é admin; o admin muda por pessoa (flags.limite_chat / flags.limite_audio)
 const LIMITES = { chat: 80, audio: 20 };
 
-// ---------- criptografia das chaves do Meu Pluggy (AES-GCM, chave CHAVE_CRIPTO no Worker) ----------
+// ---------- criptografia das chaves do Pluggy Passport (AES-GCM, chave CHAVE_CRIPTO no Worker) ----------
 const b64 = u8 => btoa(String.fromCharCode(...u8));
 const de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function chave(env) {
@@ -32,7 +34,7 @@ export async function decifrar(env, texto) {
   return JSON.parse(new TextDecoder().decode(claro));
 }
 
-// chave do Meu Pluggy de uma conta, guardada criptografada no banco
+// chave do Pluggy Passport de uma conta, guardada criptografada no banco
 export async function segredoPluggy(env, dono) {
   const r = await env.DB.prepare('SELECT pluggy FROM segredos WHERE dono = ?').bind(dono).first();
   return r?.pluggy ? decifrar(env, r.pluggy) : null;
@@ -81,23 +83,29 @@ async function statusBancos(env, dono) {
     env.DB.prepare('SELECT atualizado_em FROM segredos WHERE dono = ?').bind(dono),
     env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'pluggy_itens'").bind(dono),
     env.DB.prepare('SELECT fim, status, resumo FROM nuvem_execucoes WHERE dono = ? ORDER BY id DESC LIMIT 1').bind(dono),
-    env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'conferencia'").bind(dono),
+    env.DB.prepare("SELECT chave, valor FROM config WHERE dono = ? AND chave IN ('conferencia', 'pluggy_marca', 'pluggy_vence')").bind(dono),
   ]);
   const conf = itens.results[0] ? JSON.parse(itens.results[0].valor) : null;
-  const u = ult.results[0];
+  const u = ult.results[0], resumo = JSON.parse(u?.resumo || '{}');
+  const c = Object.fromEntries(confQ.results.map(r => [r.chave, JSON.parse(r.valor)]));
+  const leitura = { ultima: u && { status: u.status, item: resumo.item }, marcas: c.pluggy_marca?.itens, vence: c.pluggy_vence };
   return {
     configurado: !!seg.results[0] && !!conf?.itens?.length,
-    itens: (conf?.itens || []).map(id => ({ id, nome: conf.nomes?.[id] || null })),
-    ultima: u ? { quando: u.fim, status: u.status, rodando: u.status === 'rodando', motivo: u.status === 'ok' ? null : (JSON.parse(u.resumo || '{}').erro || null) } : null,
-    conferencia: confQ.results[0] ? JSON.parse(confQ.results[0].valor) : null,
+    itens: (conf?.itens || []).map(id => ({ id, nome: conf.nomes?.[id] || null, situacao: situacaoDoBanco(id, leitura) })),
+    ultima: u ? { quando: u.fim, status: u.status, rodando: u.status === 'rodando', motivo: u.status === 'ok' ? null : (resumo.erro || null) } : null,
+    conferencia: c.conferencia || null,
   };
 }
 
 const ITEM_ID = /^[0-9a-f-]{20,40}$/i;
 async function salvarBancos(env, dono, perfil, c) {
-  const client_id = String(c.client_id || '').trim(), client_secret = String(c.client_secret || '').trim();
+  let client_id = String(c.client_id || '').trim(), client_secret = String(c.client_secret || '').trim();
+  // o secret só aparece uma vez no Passport: sem ele, valem as chaves que já estão guardadas
+  const guardadas = client_secret ? null : await segredoPluggy(env, dono);
+  const usarGuardadas = !!guardadas && (!client_id || client_id.toLowerCase() === guardadas.client_id.toLowerCase());
+  if (usarGuardadas) ({ client_id, client_secret } = guardadas);
   const itens = [...new Set(String(c.itens || '').split(/[\s,;]+/).map(s => s.trim()).filter(Boolean))];
-  if (!client_id || !client_secret) return json({ erro: 'Cole o Client ID e o Client Secret da sua aplicação.' }, 400);
+  if (!client_id || !client_secret) return json({ erro: 'Cole o Client ID e o Client Secret.' }, 400);
   if (!itens.length || itens.some(i => !ITEM_ID.test(i))) return json({ erro: 'Cole o ID de cada conexão (parece com 1a2b3c4d-...).' }, 400);
   // confere de verdade antes de guardar: a chave abre e cada conexão existe
   const cli = cliente(client_id, client_secret, fetch, env.PLUGGY_API || undefined);
@@ -107,7 +115,7 @@ async function salvarBancos(env, dono, perfil, c) {
   try {
     for (const id of itens) {
       const it = await cli.item(id);
-      // pelo Meu Pluggy o conector é sempre "MeuPluggy": o nome do banco sai das contas
+      // pelo Pluggy Passport o conector é sempre "MeuPluggy": o nome do banco sai das contas
       let nome = nomeGenerico(it.connector?.name) ? null : it.connector.name;
       if (!nome) {
         const contas = await cli.contas(id).catch(() => []);
@@ -118,7 +126,7 @@ async function salvarBancos(env, dono, perfil, c) {
     }
   } catch (e) {
     const m = String(e.message);
-    return json({ erro: /401|403|auth/i.test(m) ? 'O Meu Pluggy não aceitou o Client ID e o Client Secret. Confira se copiou inteiros.' : /404/.test(m) ? 'Uma das conexões não foi encontrada. Confira os IDs.' : `O Meu Pluggy respondeu com erro: ${m.slice(0, 120)}` }, 400);
+    return json({ erro: /401|403|auth/i.test(m) ? (usarGuardadas ? 'As chaves guardadas não valem mais. Toque em Trocar chaves e cole as novas.' : 'O Pluggy Passport não aceitou o Client ID e o Client Secret. Confira se copiou inteiros.') : /404/.test(m) ? 'Uma das conexões não foi encontrada. Confira os IDs.' : `O Pluggy Passport respondeu com erro: ${m.slice(0, 120)}` }, 400);
   }
   // o banco começa a lançar depois do último lançamento que já existe (planilha importada) ou 90 dias atrás
   const ult = await env.DB.prepare("SELECT MAX(data) AS d FROM lancamentos WHERE dono = ? AND base = 'app'").bind(dono).first();
@@ -233,29 +241,25 @@ async function listarUsuarios(env) {
 // acompanha o dos bancos e quantos formatos de transação nunca vistos apareceram. Tudo contagem, nada de conteúdo
 async function saudeDasContas(env) {
   const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), d7 = new Date(Date.now() - 7 * 864e5).toISOString();
-  const [lanc, saldo, formatos, primeira] = await env.DB.batch([
-    env.DB.prepare(`SELECT dono, COUNT(*) AS total, SUM(CASE WHEN sugerido = 1 OR revisar IS NOT NULL THEN 1 ELSE 0 END) AS revisados,
-        SUM(CASE WHEN revisar IS NOT NULL THEN 1 ELSE 0 END) AS pendentes
+  const [lanc, saldos, extrato, formatos, primeira] = await env.DB.batch([
+    env.DB.prepare(`SELECT dono, COUNT(*) AS total, SUM(CASE WHEN revisar IS NOT NULL THEN 1 ELSE 0 END) AS pendentes
       FROM lancamentos WHERE base = 'app' AND origem = 'pluggy' AND data >= ? GROUP BY dono`).bind(d30),
-    env.DB.prepare("SELECT dono, dia, diferenca FROM saude_contas WHERE dia >= date('now', '-8 days') ORDER BY dono, dia"),
+    env.DB.prepare("SELECT dono, banco, dia, valor, COALESCE(date(lido_em, '-3 hours'), dia) AS lido FROM saldos_bancos WHERE dia >= date('now', '-20 days') ORDER BY dia"),
+    // só o que mexe na conta: compra no cartão de crédito tem id cc:, e a perna interna do cofrinho fica de fora
+    env.DB.prepare(`SELECT e.dono, e.instituicao AS banco, e.data, SUM(e.valor) AS valor FROM extrato e
+      LEFT JOIN nuvem_vistos v ON v.dono = e.dono AND v.tx_id = e.tx_id AND v.status = 'ignorada' AND v.motivo LIKE '%cofrinho%'
+      WHERE e.tx_id LIKE 'plg:%' AND e.data >= date('now', '-40 days') AND v.tx_id IS NULL GROUP BY e.dono, e.instituicao, e.data`),
     env.DB.prepare(`SELECT c.dono, COUNT(*) AS n FROM amostras_contas c JOIN amostras_banco b ON b.assinatura = c.assinatura
       WHERE c.quando >= ? AND b.primeira >= ? GROUP BY c.dono`).bind(d7, d7),
     env.DB.prepare("SELECT dono, MIN(fim) AS fim FROM nuvem_execucoes WHERE status = 'ok' GROUP BY dono"),
   ]);
   const out = {};
-  const de = dono => (out[dono] ||= { total: 0, revisados: 0, pendentes: 0, saltos: 0, maior_salto: 0, formatos_novos: 0, observacao: false });
-  for (const r of lanc.results) Object.assign(de(r.dono), { total: r.total, revisados: r.revisados, pendentes: r.pendentes });
-  // quanto a diferença entre app e bancos pulou de um dia pro outro na última semana
-  const porDono = {};
-  for (const r of saldo.results) (porDono[r.dono] ||= []).push(r);
-  for (const [dono, ds] of Object.entries(porDono)) {
-    const x = de(dono);
-    x.dias = ds.length;
-    for (let i = 1; i < ds.length; i++) {
-      const salto = Math.abs(ds[i].diferenca - ds[i - 1].diferenca);
-      if (salto >= 30) x.saltos++;
-      x.maior_salto = Math.max(x.maior_salto, Math.round(salto * 100) / 100);
-    }
+  const de = dono => (out[dono] ||= { total: 0, pendentes: 0, saldo_fora: false, formatos_novos: 0, observacao: false });
+  for (const r of lanc.results) Object.assign(de(r.dono), { total: r.total, pendentes: r.pendentes });
+  const doDono = (q, dono) => q.results.filter(r => r.dono === dono);
+  for (const dono of new Set(saldos.results.map(r => r.dono))) {
+    const ds = doDono(saldos, dono);
+    Object.assign(de(dono), { dias: new Set(ds.map(d => d.dia)).size, saldo_fora: saldoFora(ds, doDono(extrato, dono)) });
   }
   for (const r of formatos.results) de(r.dono).formatos_novos = r.n;
   // conta nova fica em observação nas duas primeiras semanas depois da primeira leitura boa
@@ -263,14 +267,41 @@ async function saudeDasContas(env) {
   return out;
 }
 
-// formatos de transação que apareceram pela primeira vez (em qualquer conta) nos últimos 14 dias
+// o que o Pluggy Passport diz de cada conexão: status, saúde do conector, quando atualizou cada produto e o saldo
+// de cada conta com a data. Serve pra separar "o app errou" de "o Pluggy Passport está com dado velho"
+async function diagnosticoPluggy(env, dono, comTx = false) {
+  const seg = await segredoPluggy(env, dono).catch(() => null);
+  const itensCfg = await env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'pluggy_itens'").bind(dono).first();
+  if (!seg || !itensCfg) return { erro: 'conta sem Pluggy Passport configurado' };
+  const cli = cliente(seg.client_id, seg.client_secret, fetch, env.PLUGGY_API || undefined);
+  const hoje = new Date().toISOString().slice(0, 10), desde = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+  const out = [];
+  for (const id of JSON.parse(itensCfg.valor).itens || []) {
+    try {
+      const it = await cli.item(id);
+      const contas = [];
+      for (const c of await cli.contas(id)) {
+        const txs = c.type === 'CREDIT' ? [] : await cli.transacoes(c.id, desde, hoje).catch(() => []);
+        const datas = txs.map(t => String(t.date).slice(0, 10)).sort();
+        contas.push({ nome: c.name, tipo: c.type, subtipo: c.subtype, saldo: c.balance, banco: c.bankData || null, cartao: c.creditData ? { limite: c.creditData.creditLimit, disponivel: c.creditData.availableCreditLimit, fecha: c.creditData.balanceCloseDate, vence: c.creditData.balanceDueDate } : null, atualizada: c.updatedAt, criada: c.createdAt,
+          txs_20d: txs.length, ultima_tx: datas.at(-1) || null, ...(comTx ? { lista: txs.map(t => [t.date, t.amount, t.description, t.operationType || t.type, t.status]) } : {}), por_dia: Object.entries(datas.reduce((a, d) => ((a[d] = (a[d] || 0) + 1), a), {})).slice(-7) });
+      }
+      out.push({ banco: it.connector?.name, conector_saude: it.connector?.health || null, status: it.status, execucao: it.executionStatus,
+        atualizado: it.lastUpdatedAt, criado: it.createdAt, atualizado_item: it.updatedAt, proxima: it.nextAutoSyncAt || null,
+        produtos: it.statusDetail || null, erro: it.error || null, consentimento_ate: it.consentExpiresAt || null, contas });
+    } catch (e) { out.push({ item: id.slice(0, 8), erro: e.message }); }
+  }
+  return { dono, agora: new Date().toISOString(), conexoes: out };
+}
+
+// formatos de transação de cada banco; os que apareceram nos últimos 14 dias vêm marcados como novos
 async function formatosNovos(env) {
   const desde = new Date(Date.now() - 14 * 864e5).toISOString();
-  const q = await env.DB.prepare(`SELECT b.assinatura, b.instituicao, b.cartao, b.exemplo, b.decisao, b.vezes, b.primeira,
+  const q = await env.DB.prepare(`SELECT b.instituicao, b.cartao, b.exemplo, b.decisao, b.vezes, b.primeira,
       (SELECT COUNT(*) FROM amostras_contas c WHERE c.assinatura = b.assinatura) AS contas
-    FROM amostras_banco b WHERE b.primeira >= ? ORDER BY b.primeira DESC LIMIT 80`).bind(desde).all();
-  const total = await env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT instituicao) AS bancos FROM amostras_banco').first();
-  return { total: total?.n || 0, bancos: total?.bancos || 0, novos: q.results.map(r => ({ ...r, exemplo: JSON.parse(r.exemplo) })) };
+    FROM amostras_banco b ORDER BY b.instituicao, b.primeira DESC LIMIT 400`).all();
+  const lista = q.results.map(r => ({ ...r, exemplo: JSON.parse(r.exemplo), novo: r.primeira >= desde }));
+  return { total: lista.length, bancos: new Set(lista.map(x => x.instituicao)).size, novos: lista.filter(x => x.novo).length, formatos: lista };
 }
 
 // ---------- rotas ----------
@@ -283,28 +314,54 @@ async function automacaoDe(env, dono) {
   const r = await env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'automacao'").bind(dono).first();
   return r ? JSON.parse(r.valor) : null;
 }
-export async function lerHabitos(env, dono) {
+// a conta fixa de um gasto escondido: quem olha de fora não pode ver nem o nome dela
+export async function fixasEscondidas(env, dono) {
+  const q = await env.DB.prepare("SELECT DISTINCT descricao FROM lancamentos WHERE dono = ? AND base = 'app' AND tipo = 'SAÍDA' AND privado = 1").bind(dono).all();
+  const fora = new Set(q.results.map(r => chaveFixa(r.descricao)).filter(Boolean));
+  // a regra pode ter um nome e lançar com outro
+  for (const f of (await automacaoDe(env, dono))?.fixos || []) if (fora.has(chaveFixa(f.lancamento?.descricao))) fora.add(chaveFixa(f.nome));
+  return nome => fora.has(chaveFixa(nome));
+}
+
+const so = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+// regra que só serviu pra gasto escondido: quem olha de fora também não vê
+export async function regraEscondida(env, dono) {
+  const [ruins, boas] = (await env.DB.batch([1, 0].map(p => env.DB.prepare(`SELECT DISTINCT chave, descricao FROM lancamentos
+    WHERE dono = ? AND base = 'app' AND tipo = 'SAÍDA' AND privado = ? AND EXISTS (SELECT 1 FROM lancamentos WHERE dono = ? AND privado = 1)`).bind(dono, p, dono))))
+    .map(q => q.results.map(l => [so(l.chave || l.descricao), so(l.descricao)]));
+  return r => {
+    // a que a própria pessoa de fora criou não some da tela dela
+    if (r.do_par) return false;
+    const contem = (r.contem || []).map(so), nome = so(r.descricao), bate = ([alvo, desc]) => desc === nome || contem.some(t => alvo.includes(t));
+    return ruins.some(bate) && !boas.some(bate);
+  };
+}
+
+// parceiro: quem olha é a outra pessoa do casal
+export async function lerHabitos(env, dono, parceiro = false) {
   const a = await automacaoDe(env, dono) || {};
+  const fora = parceiro ? await fixasEscondidas(env, dono) : () => false;
+  const regraFora = parceiro ? await regraEscondida(env, dono) : () => false;
   const nome = (await env.DB.prepare("SELECT valor FROM config WHERE dono = ? AND chave = 'nome_completo'").bind(dono).first())?.valor || '';
   // todas as regras aparecem pra editar, inclusive as que vieram do PC. Os campos que o questionário não mostra
   // (pergunta, opções, reembolso...) vão em "orig" e voltam intactos no salvar
   const ehPessoa = r => r.quiz === 'pessoa';
   const regra = (r, i) => ({ i, texto: (r.contem || []).join(', '), categoria: r.categoria, descricao: r.descricao, pergunta: !!r.perguntar });
   return {
-    lugares: (a.regras || []).map(regra).filter((x, i) => !ehPessoa(a.regras[i])),
-    pessoas: (a.regras || []).map(regra).filter((x, i) => ehPessoa(a.regras[i])),
-    fixos: (a.fixos || []).map((f, i) => ({ i, nome: f.nome, texto: (f.contem || []).join(', '), valor: f.valor, parte: f.lancamento?.valor ?? null, categoria: f.lancamento?.categoria || '', forma: f.lancamento?.forma || '', sem_lancar: !f.lancamento })),
+    lugares: (a.regras || []).map(regra).filter((x, i) => !ehPessoa(a.regras[i]) && !regraFora(a.regras[i])),
+    pessoas: (a.regras || []).map(regra).filter((x, i) => ehPessoa(a.regras[i]) && !regraFora(a.regras[i])),
+    fixos: (a.fixos || []).map((f, i) => ({ i, nome: f.nome, texto: (f.contem || []).join(', '), valor: f.valor, parte: f.lancamento?.valor ?? null, categoria: f.lancamento?.categoria || '', forma: f.lancamento?.forma || '', sem_lancar: !f.lancamento })).filter(f => !fora(f.nome)),
     salario: a.salario ? { texto: (a.salario.contem || []).join(', '), valor: a.salario.valor || null, ate_dia: a.salario.ate_dia || 10, descricao: a.salario.descricao || '' } : null,
     titular: (a.titular || []).filter(n => n !== nome),
     respondido: !!(await env.DB.prepare("SELECT 1 FROM config WHERE dono = ? AND chave = 'habitos_em'").bind(dono).first()),
-    aprendido: await aprendidoDe(env, dono, !a.salario),
+    aprendido: await aprendidoDe(env, dono, !a.salario, parceiro),
   };
 }
 // o que o app já descobriu sozinho pelos lançamentos e pelas correções; aparece pronto na tela de hábitos
-async function aprendidoDe(env, dono, querSalario) {
+async function aprendidoDe(env, dono, querSalario, parceiro) {
   const desde = new Date(Date.now() - 125 * 864e5).toISOString().slice(0, 10);
   const [sal, ap] = await env.DB.batch([
-    env.DB.prepare("SELECT data, descricao, valor FROM lancamentos WHERE dono = ? AND base = 'app' AND categoria = 'Salário' AND tipo = 'ENTRADA' AND data >= ? ORDER BY data DESC LIMIT 12").bind(dono, desde),
+    env.DB.prepare("SELECT data, descricao, valor FROM lancamentos WHERE dono = ? AND base = 'app' AND categoria = 'Salário' AND tipo = 'ENTRADA' AND data >= ? AND (privado = 0 OR ? = 0) ORDER BY data DESC LIMIT 12").bind(dono, desde, parceiro ? 1 : 0),
     env.DB.prepare("SELECT chave, categoria, descricao FROM aprendizado WHERE dono = ? AND origem = 'usuario' ORDER BY quando DESC").bind(dono),
   ]);
   let salario = null;
@@ -314,24 +371,26 @@ async function aprendidoDe(env, dono, querSalario) {
     const desc = String(ls[0].descricao || '').trim();
     salario = { valor: ls[0].valor, descricao: desc && desc === desc.toUpperCase() ? desc.toLowerCase() : desc || 'salário', meses: meses.size };
   }
-  return { salario, gerais: REGRAS_GERAIS.length, correcoes: { n: ap.results.length, exemplos: ap.results.slice(0, 10).map(r => ({ texto: r.chave, categoria: r.categoria, descricao: r.descricao || '' })) } };
+  return { salario, gerais: REGRAS_GERAIS.length, correcoes: { n: ap.results.length, exemplos: parceiro ? [] : ap.results.slice(0, 10).map(r => ({ texto: r.chave, categoria: r.categoria, descricao: r.descricao || '' })) } };
 }
 const termos = t => String(t || '').split(/\s*[,;]\s*/).map(x => x.trim().toUpperCase().slice(0, 40)).filter(x => x.length >= 2).slice(0, 12);
 const numBr = v => { const n = Number(String(v ?? '').replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
-export async function salvarHabitos(env, dono, c) {
+export async function salvarHabitos(env, dono, c, parceiro = false) {
   const a = await automacaoDe(env, dono) || { data_inicial: agora().slice(0, 10), fixos: [], regras: [], titular: [], excecoes_propria: [], valor_minimo: 0.5, cartoes: { lancar: true } };
   const velhasR = a.regras || [], velhasF = a.fixos || [];
+  // a outra pessoa não recebeu as escondidas, então elas voltam como estavam
+  const guardadas = parceiro ? velhasR.filter(await regraEscondida(env, dono)) : [];
   const regra = (x, tipo) => {
     const orig = Number.isInteger(x.i) && velhasR[x.i] ? velhasR[x.i] : {};
     // sem mexer no texto, ficam os termos originais (alguns têm vírgula ou espaço no fim de propósito)
     const contem = orig.contem && orig.contem.join(', ') === String(x.texto || '') ? orig.contem : termos(x.texto);
     if (!contem.length) return null;
-    return { ...orig, contem, categoria: curtoTxt(x.categoria, 40) || orig.categoria || 'Outros', descricao: curtoTxt(x.descricao, 60) || orig.descricao || contem[0].toLowerCase(), quiz: tipo };
+    return { ...orig, contem, categoria: curtoTxt(x.categoria, 40) || orig.categoria || 'Outros', descricao: curtoTxt(x.descricao, 60) || orig.descricao || contem[0].toLowerCase(), quiz: tipo, ...(parceiro && !orig.contem ? { do_par: true } : {}) };
   };
   // o mais específico primeiro: "IFOOD CLUB" antes de "IFOOD", "AMAZON PRIME" antes de "AMAZON"
   const maior = r => Math.max(...r.contem.map(t => t.length));
-  const lugares = (Array.isArray(c.lugares) ? c.lugares : []).slice(0, 80).map(x => regra(x, 'lugar')).filter(Boolean).map((r, i) => [r, i]).sort((x, y) => maior(y[0]) - maior(x[0]) || x[1] - y[1]).map(([r]) => r);
-  const pessoas = (Array.isArray(c.pessoas) ? c.pessoas : []).slice(0, 50).map(x => regra(x, 'pessoa')).filter(Boolean);
+  const lugares = (Array.isArray(c.lugares) ? c.lugares : []).slice(0, 80).map(x => regra(x, 'lugar')).filter(Boolean).concat(guardadas.filter(r => r.quiz !== 'pessoa')).map((r, i) => [r, i]).sort((x, y) => maior(y[0]) - maior(x[0]) || x[1] - y[1]).map(([r]) => r);
+  const pessoas = (Array.isArray(c.pessoas) ? c.pessoas : []).slice(0, 50).map(x => regra(x, 'pessoa')).filter(Boolean).concat(guardadas.filter(r => r.quiz === 'pessoa'));
   const fixos = (Array.isArray(c.fixos) ? c.fixos : []).slice(0, 40).map(x => {
     const orig = Number.isInteger(x.i) && velhasF[x.i] ? velhasF[x.i] : {};
     const nome = curtoTxt(x.nome, 40), valor = numBr(x.valor);
@@ -352,15 +411,15 @@ export async function salvarHabitos(env, dono, c) {
   const outrosNomes = (Array.isArray(c.titular) ? c.titular : []).map(n => curtoTxt(n, 60)).filter(n => n.length >= 3).slice(0, 8);
   // a ordem importa: a primeira regra que bate é a que vale, então as pessoas (nomes inteiros) vêm antes dos lugares
   a.regras = [...pessoas, ...lugares];
-  a.fixos = fixos;
+  const fora = parceiro ? await fixasEscondidas(env, dono) : () => false;
+  a.fixos = [...fixos, ...velhasF.filter(f => fora(f.nome))];
   if (Array.isArray(c.titular)) a.titular = [...new Set([...(nome ? [nome] : []), ...outrosNomes])];
   await env.DB.batch([
     env.DB.prepare("INSERT INTO config (dono, chave, valor) VALUES (?, 'automacao', ?) ON CONFLICT (dono, chave) DO UPDATE SET valor = excluded.valor").bind(dono, JSON.stringify(a)),
     env.DB.prepare("INSERT INTO config (dono, chave, valor) VALUES (?, 'habitos_em', ?) ON CONFLICT (dono, chave) DO UPDATE SET valor = excluded.valor").bind(dono, agora()),
   ]);
   // o que ainda está pra revisar e bate com uma regra nova já se resolve
-  const pend = await env.DB.prepare("SELECT id, chave, descricao FROM lancamentos WHERE dono = ? AND base = 'app' AND revisar IS NOT NULL AND tipo = 'SAÍDA' LIMIT 400").bind(dono).all();
-  const so = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const pend = await env.DB.prepare("SELECT id, chave, descricao FROM lancamentos WHERE dono = ? AND base = 'app' AND revisar IS NOT NULL AND tipo = 'SAÍDA' AND (privado = 0 OR ? = 0) LIMIT 400").bind(dono, parceiro ? 1 : 0).all();
   const ops = [];
   for (const l of pend.results) {
     const alvo = so(l.chave || l.descricao);
@@ -368,12 +427,12 @@ export async function salvarHabitos(env, dono, c) {
     if (r) ops.push(env.DB.prepare('UPDATE lancamentos SET categoria = ?, descricao = ?, revisar = NULL, sugerido = 0, alterado_em = ? WHERE id = ? AND dono = ?').bind(r.categoria, r.descricao, agora(), l.id, dono));
   }
   for (let i = 0; i < ops.length; i += 80) await env.DB.batch(ops.slice(i, i + 80));
-  return json({ ok: true, resolvidos: ops.length, ...(await lerHabitos(env, dono)) });
+  return json({ ok: true, resolvidos: ops.length, ...(await lerHabitos(env, dono, parceiro)) });
 }
 
 export async function rotasPublico(req, env, url, { eu, email, perfil, admin }) {
   const p = url.pathname, m = req.method;
-  const minhas = ['/api/perfil', '/api/bancos', '/api/importar', '/api/conta', '/api/admin/usuarios', '/api/admin/ia', '/api/admin/formatos', '/api/habitos'];
+  const minhas = ['/api/perfil', '/api/bancos', '/api/importar', '/api/conta', '/api/admin/usuarios', '/api/admin/ia', '/api/admin/formatos', '/api/admin/pluggy', '/api/habitos'];
   if (!minhas.some(r => p === r || p.startsWith(`${r}/`))) return null;
   // só lê o corpo das rotas daqui: as outras ainda vão precisar dele
   const corpo = m === 'POST' || m === 'PUT' || m === 'DELETE' ? await req.json().catch(() => ({})) : {};
@@ -402,7 +461,7 @@ export async function rotasPublico(req, env, url, { eu, email, perfil, admin }) 
     return json({ ok: true, bancos: await statusBancos(env, eu) });
   }
   if (p === '/api/bancos' && m === 'DELETE') {
-    await env.DB.batch([env.DB.prepare('DELETE FROM segredos WHERE dono = ?').bind(eu), env.DB.prepare("DELETE FROM config WHERE dono = ? AND chave = 'pluggy_itens'").bind(eu)]);
+    await env.DB.batch([env.DB.prepare('DELETE FROM segredos WHERE dono = ?').bind(eu), env.DB.prepare("DELETE FROM config WHERE dono = ? AND chave IN ('pluggy_itens', 'pluggy_marca', 'pluggy_vence')").bind(eu)]);
     return json({ ok: true });
   }
   if (p === '/api/importar' && m === 'POST') return importar(env, eu, corpo);
@@ -413,6 +472,8 @@ export async function rotasPublico(req, env, url, { eu, email, perfil, admin }) 
     if (!admin) return json({ erro: 'só o administrador' }, 403);
     if (p === '/api/admin/usuarios' && m === 'GET') return json({ usuarios: await listarUsuarios(env) });
     if (p === '/api/admin/formatos' && m === 'GET') return json(await formatosNovos(env));
+    const dg = p.match(/^\/api\/admin\/pluggy\/([\w-]+)$/);
+    if (dg && m === 'GET') return json(await diagnosticoPluggy(env, dg[1], url.searchParams.get('tx') === '1'));
     // gasto estimado da cota grátis de IA nos últimos 14 dias (a conta toda divide 10.000 neurons por dia)
     if (p === '/api/admin/ia' && m === 'GET') {
       const desde = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);

@@ -3,7 +3,7 @@ import { entrar, contarAte, arrastarComMouse, vibrar } from './movimento.js';
 import { iniciarNotas } from './notas.js';
 import { iniciarInstalar } from './instalar.js';
 import { iniciarLista, mostrarLista, redesenharLista, pedirRevisar } from './lancamentos.js';
-import { iniciarNovo, desenharPainelNovo, desenharCompararNovo, abrirFolha, oculto } from './novo.js';
+import { iniciarNovo, desenharPainelNovo, desenharCompararNovo, abrirFolha, oculto, temPassport } from './novo.js';
 import { iniciarChat, mostrarChat, abrirChat } from './chat.js';
 import { semHistorico } from './voltar.js';
 import { iniciarWidgets, aplicar as aplicarWidgets, fecharMenu as fecharMenuWidget } from './widgets.js';
@@ -83,6 +83,7 @@ const graficos = {};
 // com conta de casal, vem também a conta da outra pessoa (e na visão do casal, as duas somadas)
 async function carregar(base) {
   ({ api, P } = await carregarContas(base));
+  carregadoEm = Date.now();
   anoTimeline ??= P.ano;
   if (!filtros.periodo) filtros.periodo = periodoPadrao();
 }
@@ -158,7 +159,7 @@ function montarSalario() {
 // a pessoa diz quanto tem investido hoje (com rendimentos): o app acha o "anterior" que faz a conta bater,
 // e daqui pra frente só somam os rendimentos que a leitura dos bancos trouxer depois de hoje
 async function salvarInvestidoHoje(v) {
-  const semAnterior = C.saldos({ ...P, rendFora: [], config: { ...P.config, saldo_inv_anterior: 0 } }).investimento;
+  const semAnterior = C.saldos({ ...P, config: { ...P.config, saldo_inv_anterior: 0 } }).pelosLanc;
   const anterior = Math.round((v - semAnterior) * 100) / 100;
   const hoje = C.hojeIso();
   await salvar('/api/config', { chave: 'investido_em', valor: hoje }, () => {});
@@ -275,6 +276,7 @@ function montarAjustes() {
   $('#aviso-ajustes-casal').hidden = !soLeitura();
   // ajuste da conta na base do app: o valor que faz o saldo calculado bater com o do banco
   const real = $('#saldo-real');
+  $('#lbl-saldo-real').hidden = conta.visao === 'parceiro';
   const atual = api.ajuste?.[0]?.saldo_real;
   real.value = atual != null ? String(atual).replace('.', ',') : '';
   real.onchange = () => {
@@ -285,17 +287,18 @@ function montarAjustes() {
   };
   // o painel calcula investido = saldo de anos anteriores + aplicações − resgates da planilha;
   // aqui a pessoa diz quanto tem hoje e o app acha o "anterior" que faz a conta bater
-  // com a carteira lida pela Pluggy o investido é automático: some o campo manual e a nota
-  const auto = !!P.investimentos?.length;
+  // com a carteira lida pela Pluggy o investido é automático: some o campo manual e a nota.
+  // Só com cofrinhos o campo fica: a pessoa pode ter dinheiro guardado em outro lugar
+  const auto = P.investimentos.some(x => !C.ehCofrinho(x));
   $('#aj-investido-manual').hidden = auto;
   const inv = $('#investido-hoje');
-  const semAnterior = C.saldos({ ...P, config: { ...P.config, saldo_inv_anterior: 0 } }).investimento;
+  const semAnterior = C.saldos({ ...P, config: { ...P.config, saldo_inv_anterior: 0 } }).pelosLanc;
   const agora = C.saldos(P).investimento;
   inv.value = agora ? C.moeda(agora).replace('R$', '').trim() : '';
   const antesDe = C.moeda(Number(P.config.saldo_inv_anterior) || 0);
   $('#investido-info').textContent = semAnterior >= 0
-    ? `Pela planilha, de ${P.anoAnt} pra cá você aplicou ${C.moeda(semAnterior)} a mais do que resgatou. O resto (${antesDe}) conta como o que já tinha antes.`
-    : `Pela planilha, de ${P.anoAnt} pra cá você resgatou ${C.moeda(-semAnterior)} a mais do que aplicou. Por isso o que tinha antes fica em ${antesDe}.`;
+    ? `Pela planilha, de ${C.ANO_BASE} pra cá você aplicou ${C.moeda(semAnterior)} a mais do que resgatou. O resto (${antesDe}) conta como o que já tinha antes.`
+    : `Pela planilha, de ${C.ANO_BASE} pra cá você resgatou ${C.moeda(-semAnterior)} a mais do que aplicou. Por isso o que tinha antes fica em ${antesDe}.`;
   inv.onchange = () => {
     const v = Number(inv.value.replace(/[R$\s]/g, '').replace(/\./g, '').replace(',', '.'));
     if (!Number.isFinite(v) || v < 0) { avisar('Valor inválido'); return; }
@@ -393,25 +396,87 @@ function ligar() {
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(ajustarEscala, 120); });
 }
 
-// "atualizar agora": puxa do banco do app o que a automação mandou por último (buscar nos bancos na hora vem na fase 3)
+// quem lê o banco é o Passport e o app já confere ele sozinho, então o botão leva direto pra lá.
+// Na demonstração e em conta sem banco só recarrega
 async function atualizarAgora(botao) {
+  if (!demoLigado() && temPassport()) {
+    try { localStorage.setItem(FOI_PASSPORT, Date.now()); } catch { /* sem storage */ }
+    open('https://passport.pluggy.ai/connections', '_blank', 'noopener');
+    return;
+  }
   botao.classList.add('girando');
   try {
     const r = await fetch('/api/sincronizar', { method: 'POST', credentials: 'same-origin' }).then(x => x.json()).catch(() => ({}));
     await carregar();
     desenhar();
     if (ui.tela === 'lancamentos') mostrarLista(true);
-    if (r.ok && r.novos) avisar(`${r.novos} ${r.novos === 1 ? 'lançamento novo' : 'lançamentos novos'}${r.revisar ? `, ${r.revisar} pra revisar` : ''}`);
+    if (conta.visao !== 'eu') avisar('Dados recarregados');
+    else if (r.ok && r.novos) avisar(`${r.novos} ${r.novos === 1 ? 'lançamento novo' : 'lançamentos novos'}${r.revisar ? `, ${r.revisar} pra revisar` : ''}`);
     else if (r.ok && r.recente) {
       const h = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       avisar(r.libera_em ? `Dá pra ler de novo a partir das ${h(r.libera_em)}` : 'Os bancos acabaram de ser lidos', 4000);
     }
     else if (r.ok) avisar('Nada novo nos bancos desde a última leitura');
-    else if (r.reconectar) avisar('Um banco precisa ser reconectado no Meu Pluggy (meu.pluggy.ai)');
+    else if (r.reconectar) avisar('Um banco precisa ser reconectado no Pluggy Passport (passport.pluggy.ai)');
     else avisar(r.motivo || (r.erro ? `Não leu os bancos: ${r.erro}` : 'Dados recarregados'));
   } catch (e) { avisar(`Não atualizou: ${e.message}`); }
   botao.classList.remove('girando');
 }
+
+// abriu o app ou voltou pra ele: pergunta sem alarde se algum banco mudou, em vez de esperar a leitura automática
+let olhouEm = 0, carregadoEm = 0;
+// a lista de bancos aberta nos Ajustes acompanha a leitura, menos com um nome sendo digitado
+const refazerBancos = () => { const l = $('.bancos-lista'); if (l?.offsetParent && !l.querySelector('input')) montarBancos(); };
+async function olharBancos() {
+  if (demoLigado() || Date.now() - olhouEm < 5 * 60000) return;
+  olhouEm = Date.now();
+  const r = await fetch('/api/sincronizar?volta=1', { method: 'POST', credentials: 'same-origin' }).then(x => x.json()).catch(() => ({}));
+  if (!r.ok || conta.visao !== 'eu' || (r.sem_novidade && !(Date.parse(r.lido_em) > carregadoEm))) return;
+  await recarregarQuieto(); desenhar();
+  if (ui.tela === 'lancamentos') mostrarLista(true);
+  refazerBancos();
+  if (r.novos) avisar(`Bancos lidos: ${r.novos} ${r.novos === 1 ? 'lançamento novo' : 'lançamentos novos'}`);
+}
+
+// a pessoa foi no Pluggy Passport tocar em "Atualizar": na volta, procura o saldo novo sem esperar os 10 minutos.
+// O banco demora um pouco pra responder, então pergunta de novo por cerca de um minuto
+const FOI_PASSPORT = 'foi-passport';
+let voltando = false;
+async function voltaDoPassport() {
+  if (voltando || !P || conta.visao !== 'eu' || document.hidden || !navigator.onLine) return;
+  let foi = 0;
+  try { foi = Number(localStorage.getItem(FOI_PASSPORT)); } catch { /* sem storage */ }
+  if (!foi) return olharBancos();
+  localStorage.removeItem(FOI_PASSPORT);
+  olhouEm = Date.now();
+  if (Date.now() - foi > 30 * 60000) return;
+  voltando = true;
+  const botao = $('[data-atualizar]');
+  botao.classList.add('girando');
+  let r, leu = false, novos = 0;
+  for (let i = 0; i < 4; i++) {
+    if (i) await new Promise(ok => setTimeout(ok, 20000));
+    if (conta.visao !== 'eu') break;
+    r = await fetch('/api/sincronizar?volta=1', { method: 'POST', credentials: 'same-origin' }).then(x => x.json()).catch(() => ({}));
+    // a leitura automática pode ter chegado antes: aí não vem novidade, mas o saldo novo já está no app
+    if (r.ok && (!r.sem_novidade || (!leu && Date.parse(r.lido_em) > foi))) {
+      leu = true; novos += r.novos || 0;
+      await recarregarQuieto(); desenhar();
+      if (ui.tela === 'lancamentos') mostrarLista(true);
+    }
+    if ((leu || !r.sem_novidade) && !r.atualizando && !r.rodando) break;
+  }
+  botao.classList.remove('girando');
+  voltando = false;
+  if (conta.visao !== 'eu') return;
+  refazerBancos();
+  if (leu) avisar(novos ? `Bancos lidos: ${novos} ${novos === 1 ? 'lançamento novo' : 'lançamentos novos'}` : 'Saldo dos bancos atualizado');
+  else if (r.ok || r.rodando) avisar('O banco ainda não mandou nada novo. O app olha de novo sozinho', 5000);
+  else avisar(r.reconectar ? 'Um banco precisa ser reconectado no Pluggy Passport' : r.motivo || 'Não deu pra ler os bancos agora');
+}
+document.addEventListener('visibilitychange', voltaDoPassport);
+addEventListener('focus', voltaDoPassport);
+setInterval(voltaDoPassport, 6 * 60000);
 
 // atalho do painel e da notificação: Lançamentos, já no "Pra revisar"
 function irParaRevisar() {
@@ -526,6 +591,7 @@ async function iniciar() {
   ajustarEscala();
   if (ui.tela === 'lancamentos') mostrarLista();
   if (ui.tela === 'ajustes') montarAjustes();
+  voltaDoPassport();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   arrastarComMouse('.chat-sugestoes, .chips');
   entrar({ desenhado: () => contarAte($$('#tela-painel [data-n="contas"], #tela-painel [data-n="investimento"], #tela-painel [data-n="saldoTotal"], #tela-painel [data-n="receita"], #tela-painel [data-n="despesas"], #tela-painel [data-n="economia"], #tela-painel [data-n="fgts"]'), 1250, 650) });

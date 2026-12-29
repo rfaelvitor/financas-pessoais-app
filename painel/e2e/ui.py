@@ -57,6 +57,8 @@ async def painel(t):
         contas = reais(await t.ev("document.querySelector('#n-patrimonio, [data-widget=patrimonio]')?.textContent || ''"))
         tot = sum(reais(x) or 0 for x in prev['falta'])
         await t.checa(reais(prev['saldo']) is not None, 'painel: saldo após as fixas tem valor', prev['saldo'])
+    horas = await t.ev("[...document.querySelectorAll('#n-bancos .banco-hora')].map(e=>e.textContent)")
+    await t.checa(len(horas) == 2 and all(re.fullmatch(r'lido (ontem )?às \d{2}h\d{2}', x) for x in horas), 'painel: cada banco diz a hora do saldo', str(horas))
     # previsão até o salário ou o fim do mês
     pf = await t.ev("(()=>{const e=document.querySelector('#n-previsao-fim'); return e && !e.hidden ? e.innerText : ''})()")
     await t.checa('R$' in pf and 'ritmo' in pf, 'painel: previsão do fim do mês', pf[:80])
@@ -108,6 +110,17 @@ async def painel(t):
     await t.clica('[data-atualizar]', 2500)
     rev1 = await t.ev("(async()=>(await (await fetch('/api/dados')).json()).revisar)()")
     await t.checa(rev1 == rev0 + 1, 'painel: atualizar traz compras novas pra revisar', f'{rev0} -> {rev1}')
+    # na volta do Passport os bancos são lidos de novo, uma vez só
+    volta = await t.ev("""(async()=>{const pedidos=[], f=window.fetch; window.fetch=(u,o)=>{ if(String(u).startsWith('/api/sincronizar')) pedidos.push(String(u)); return f(u,o); };
+      localStorage.setItem('foi-passport', Date.now()); dispatchEvent(new Event('focus')); dispatchEvent(new Event('focus'));
+      await new Promise(r=>setTimeout(r,1500)); window.fetch=f;
+      return [document.querySelector('[data-atualizar]').innerText.trim(), pedidos.join(), document.querySelector('#ajustes-status').textContent]})()""")
+    await t.checa(volta == ['Atualizar saldo', '/api/sincronizar?volta=1', 'Saldo dos bancos atualizado'], 'painel: volta do Passport lê os bancos', str(volta))
+    # cofrinhos do banco: linha no Investido, nomes e % do CDI na janela, e as linhas somam o total
+    cof = await t.ev("""(async()=>{document.querySelector('[data-abrir-invest]').click(); await new Promise(r=>setTimeout(r,400));
+      const d=document.querySelector('#dlg-invest'), n=s=>Math.round(Number(s.replace(/[^\\d,]/g,'').replace(',','.'))*100), s=[...d.querySelectorAll('.cart-inst')].find(x=>/Mercado Pago/.test(x.innerText));
+      const r=[/2 cofrinhos/.test(document.querySelector('#n-invest-inst').textContent), /Viagem.*115% do CDI/s.test(s?.textContent||''), n(d.querySelector('.cart-total').textContent)===[...d.querySelectorAll('.cart-inst h3 b')].reduce((t,b)=>t+n(b.textContent),0)]; d.close(); return r})()""")
+    await t.checa(cof == [True, True, True], 'painel: cofrinhos aparecem e somam uma vez só', str(cof))
     await t.tela('lancamentos')
     await t.checa(await t.ev("[...document.querySelectorAll('.lanc')].some(x=>/PADARIA PAO DOURADO/i.test(x.textContent))"), 'painel: compra nova aparece nos lançamentos')
     await t.tela('painel')
@@ -154,7 +167,7 @@ async def fixas(t):
     # nova pela janela vira hábito
     await t.clica('[data-abrir-fixas]', 1000)
     await t.ev("document.querySelector('[data-fx-nova]').click()"); await t.q.wait_for_timeout(400)
-    await t.q.fill('#dlg-confirmar input', 'seguro teste 77,70 dia 27'); await t.ev("document.querySelector('#dlg-confirmar [value=sim]').click()"); await t.q.wait_for_timeout(1500)
+    await t.q.fill('#dlg-confirmar input', 'seguro teste 77,70 dia 31'); await t.ev("document.querySelector('#dlg-confirmar [value=sim]').click()"); await t.q.wait_for_timeout(1500)
     tem = await t.ev("[...document.querySelectorAll('#dlg-fixas .fx-nome b')].some(b=>b.textContent.includes('seguro teste'))")
     await t.checa(tem, 'fixas: nova conta aparece na janela')
     hab = await t.ev("(async()=>(await (await fetch('/api/habitos')).json()).fixos.some(f=>f.nome==='seguro teste'))()")
@@ -255,13 +268,36 @@ async def lancamentos(t):
 
 # ---------- Pix pra dividir ----------
 async def rateio(t):
-    await t.tela('painel')
+    await t.tela('lancamentos')
     r = await t.ev("(async()=>(await (await fetch('/api/rateios')).json()).rateios)()")
     await t.checa(len(r) >= 1, 'rateio: Pix pendente na demo', str(len(r)))
-    if r and r[0].get('candidatos'):
-        c = r[0]['candidatos'][0]
-        res = await t.ev(f"(async()=>{{const x=await fetch('/api/rateios/{r[0]['id']}',{{method:'PUT',headers:{{'content-type':'application/json'}},body:JSON.stringify({{acao:'dividir',lancamento_id:{c['id']}}})}}); return [x.status, await x.json()]}})()")
-        await t.checa(res[0] == 200, 'rateio: dividir com um gasto', json.dumps(res)[:120])
+    motivo = await t.ev("document.querySelector('.rateio-cand.provavel small')?.innerText || ''")
+    await t.checa('metade de' in motivo, 'rateio: sugestão diz o motivo', motivo)
+    # escolher à mão: um gasto menor que o Pix não basta, com outro junto dá
+    await t.clica('[data-escolher]')
+    await t.q.fill('#dlg-gasto input[type=search]', 'padaria'); await t.ev("document.querySelector('.gasto-lista input').click()")
+    await t.checa(await t.ev("document.querySelector('#dlg-gasto .botao').disabled"), 'rateio: gasto menor que o Pix não divide')
+    await t.q.fill('#dlg-gasto input[type=search]', 'madero'); await t.ev("[...document.querySelectorAll('.gasto-lista input')].find(x=>!x.checked).click()")
+    await t.ev("document.querySelector('#dlg-gasto .botao').click()"); await t.q.wait_for_timeout(1200)
+    n = await t.ev("(async()=>(await (await fetch('/api/rateios')).json()).rateios.length)()")
+    nota = await t.ev("(async()=>(await (await fetch('/api/lancamentos')).json()).lancamentos.find(l=>/madero/i.test(l.descricao)&&l.nota)?.nota || '')()")
+    await t.checa(n == len(r) - 1 and 'devolveu' in nota, 'rateio: dividir com os gastos escolhidos', f'{n} {nota[:80]}')
+
+# ---------- revisar ----------
+async def revisar(t):
+    await t.tela('lancamentos')
+    # a compra que a IA teve certeza entrou sem revisão, só com a etiqueta, e abrindo dá pra trocar a categoria
+    ia = await t.ev("""(async()=>{const l=[...document.querySelectorAll('.lanc')].find(x=>/pao dourado/i.test(x.innerText)); if(!l) return null;
+      const etq=[...l.querySelectorAll('.etq')].map(x=>x.innerText); l.click(); await new Promise(r=>setTimeout(r,500));
+      const r=[etq, document.querySelector('#lanc-revisar').innerText.replace(/\\s+/g,' ').trim(), document.querySelector('#lanc-salvar').innerText]; document.querySelector('#lanc').close(); return r})()""")
+    await t.checa(ia == [['IA'], 'categoria escolhida pela IA Se estiver errada, troque: as outras desse lugar mudam junto e as próximas já vêm assim.', 'Salvar'], 'revisar: a que entrou direto diz que foi a IA', str(ia))
+    await t.clica('[data-rapido=revisar]')
+    n0 = await t.ev("document.querySelectorAll('.etq.revisar').length")
+    await t.clica('[data-confirmar-ia]')
+    await t.checa('Alimentação' in await t.ev("document.querySelector('#dlg-confirmar').innerText"), 'revisar: mostra o que vai confirmar')
+    await t.ev("document.querySelector('#dlg-confirmar [value=sim]').click()"); await t.q.wait_for_timeout(1200)
+    n1 = await t.ev("document.querySelectorAll('.etq.revisar').length")
+    await t.checa(n1 < n0 and await t.ev("!document.querySelector('[data-confirmar-ia]')"), 'revisar: confirmar todos tira da lista', f'{n0}->{n1}')
 
 # ---------- objetivos, plano, simulador e anotações ----------
 async def objetivos(t):
@@ -349,6 +385,58 @@ async def ajustes(t):
     await t.clica('[data-abrir-habitos]', 1200)
     await t.checa(await t.ev("!!document.querySelector('#dlg-habitos[open]')"), 'ajustes: hábitos abre')
     await t.ev("document.querySelector('#dlg-habitos [data-salvar]')?.click()"); await t.q.wait_for_timeout(1200)
+    # bancos: recado só no que parou, no que está vencendo e no que caiu, e some na volta do Passport (a demo não tem conexões, então as respostas são de mentira)
+    bancos = await t.ev("""(async()=>{const f=window.fetch, dorme=ms=>new Promise(r=>setTimeout(r,ms)), demo=v=>localStorage.setItem('painel-demo',v);
+      let itens=[['Em dia',null],['Parado',{tipo:'parado',desde:'2026-12-20T15:00:00Z'}],['Vencendo',{tipo:'vence',ate:'2027-01-10'}],['Caiu',{tipo:'reconectar'}]].map(([nome,situacao],i)=>({id:`${i}a2b3c4d-0000`,nome,situacao}));
+      window.fetch=(u,o)=>{ if(String(u)==='/api/perfil') return Promise.resolve(Response.json({bancos:{configurado:true,itens,ultima:null,conferencia:null}}));
+        if(String(u).startsWith('/api/sincronizar')) return Promise.resolve(Response.json({ok:true,novos:0,lido_em:new Date().toISOString()}));
+        demo('1'); const r=f(u,o); demo('0'); return r; };
+      const recados=()=>[...document.querySelectorAll('.bancos-lista li')].map(x=>x.querySelector('.bl-recado')?.innerText||'');
+      try {
+        demo('0'); document.querySelector('[data-aj-aba="conta"]').click(); await dorme(500);
+        const antes=recados(), cabe=[...document.querySelectorAll('.bancos-lista li')].every(x=>x.scrollWidth<=x.clientWidth);
+        const link=document.querySelector('.bl-recado a'); link.addEventListener('click',e=>e.preventDefault()); link.click();
+        itens=itens.map(x=>({...x,situacao:null})); dispatchEvent(new Event('focus')); await dorme(1500);
+        return [antes,cabe,recados()];
+      } finally { demo('1'); window.fetch=f; } })()""")
+    await t.checa(bancos[:2] == [['', 'Sem atualizar desde 20/12. Toque em Atualizar no Pluggy Passport', 'A autorização vence por volta de 10/01. Renove no Pluggy Passport', 'Precisa reconectar no Pluggy Passport'], True], 'ajustes: cada banco diz se precisa de atenção', str(bancos))
+    await t.checa(bancos[2] == [''] * 4, 'ajustes: o recado some na volta do Passport', str(bancos[2]))
+    # conectar banco: o que é colado vai pro lugar certo, em partes ou de uma vez, e só isso segue pro servidor
+    cod = [f'{c * 8}-1111-4111-8111-{c * 12}' for c in '12ab']
+    colar = await t.ev("""async([id,seg,a,b])=>{const f=window.fetch, dorme=ms=>new Promise(r=>setTimeout(r,ms)), demo=v=>localStorage.setItem('painel-demo',v), diz=[]; let foi=null;
+      window.fetch=(u,o)=>{ if(String(u)==='/api/perfil') return Promise.resolve(Response.json({bancos:{configurado:false,itens:[],ultima:null,conferencia:null}}));
+        if(String(u)==='/api/bancos'){ foi=JSON.parse(o.body); return Promise.resolve(Response.json({erro:'Confira os IDs.'},{status:400})); }
+        demo('1'); const r=f(u,o); demo('0'); return r; };
+      try {
+        demo('0'); document.querySelector('[data-aj-aba="conta"]').click(); await dorme(500);
+        document.querySelector('#bancos-corpo [data-conectar]').click(); await dorme(300);
+        const d=document.querySelector('#dlg-bancos'), campo=d.querySelector('[name=colar]');
+        for (const x of ['bom dia', id, `Client Secret ${seg}`, `Conexões na API Nubank ${a} Inter ${b}`]) { campo.value=x; campo.dispatchEvent(new Event('input')); diz.push(d.querySelector('[data-achou]').innerText); }
+        const cabe=d.scrollWidth<=d.clientWidth, recolhido=!d.querySelector('[data-codigos]').open;
+        d.querySelector('[data-salvar]').click(); await dorme(500);
+        const erro=[d.querySelector('[data-erro]').innerText, d.querySelector('[data-codigos]').open]; d.close();
+        return {diz,cabe,recolhido,foi,erro};
+      } finally { demo('1'); window.fetch=f; } }""", cod)
+    await t.checa(colar['diz'] == ['Não achei nenhum código nesse texto', 'Já tem: Client ID. Falta: Client Secret, ID das conexões', 'Já tem: Client ID, Client Secret. Falta: ID das conexões', 'Já tem: Client ID, Client Secret, 2 conexões. Pode conectar'] and colar['cabe'] and colar['recolhido'], 'ajustes: colar separa os códigos', str(colar))
+    await t.checa(colar['foi'] == {'client_id': cod[0], 'client_secret': cod[1], 'itens': '\n'.join(cod[2:])} and colar['erro'] == ['Confira os IDs.', True], 'ajustes: códigos colados vão certos e o erro abre os campos', str(colar))
+    # banco novo em conta já conectada: só o ID, sem pedir as chaves de novo
+    novo = await t.ev("""async([id,seg,a,b])=>{const f=window.fetch, dorme=ms=>new Promise(r=>setTimeout(r,ms)), demo=v=>localStorage.setItem('painel-demo',v); let foi=null;
+      window.fetch=(u,o)=>{ if(String(u)==='/api/perfil') return Promise.resolve(Response.json({bancos:{configurado:true,itens:[{id:a,nome:'Nubank'}],ultima:null,conferencia:null}}));
+        if(String(u)==='/api/bancos'){ foi=JSON.parse(o.body); return Promise.resolve(Response.json({erro:'x'},{status:400})); }
+        demo('1'); const r=f(u,o); demo('0'); return r; };
+      try {
+        demo('0'); document.querySelector('[data-aj-aba="conta"]').click(); await dorme(500);
+        document.querySelector('#bancos-corpo [data-conectar]').click(); await dorme(300);
+        const d=document.querySelector('#dlg-bancos'), cola=x=>{ const campo=d.querySelector('[name=colar]'); campo.value=x; campo.dispatchEvent(new Event('input')); return d.querySelector('[data-achou]').innerText; };
+        const diz=[cola(b), cola(`Client ID ${id} Client Secret •••••••• Conexões na API Nubank ${a} Inter ${b}`)], cabe=d.scrollWidth<=d.clientWidth;
+        d.querySelector('[data-salvar]').click(); await dorme(500);
+        // acesso novo: volta a valer a ordem, chaves primeiro
+        d.querySelector('[data-trocar]').click(); await dorme(200);
+        const troca=[cola(id), cola(seg), !!d.querySelector('.dlg-x')]; history.back(); await dorme(300); troca.push(d.open); if (d.open) d.close();
+        return {diz,cabe,foi,troca};
+      } finally { demo('1'); window.fetch=f; } }""", cod)
+    await t.checa(novo['diz'] == ['Já tem: 2 conexões. Pode conectar'] * 2 and novo['cabe'] and novo['foi'] == {'client_id': cod[0], 'client_secret': '', 'itens': '\n'.join(cod[2:])}, 'ajustes: banco novo só pede o ID', str(novo))
+    await t.checa(novo['troca'] == ['Já tem: Client ID, 1 conexão. Falta: Client Secret', 'Já tem: Client ID, Client Secret, 1 conexão. Pode conectar', True, False], 'ajustes: trocar chaves pede as duas e o voltar fecha a janela', str(novo['troca']))
     # conta e ajuda: suporte e sair da demo
     await t.ev("document.querySelector('[data-aj-aba=\"ajuda\"]').click()"); await t.q.wait_for_timeout(300)
     await t.checa(await t.ev("!!document.querySelector('[data-sair-demo], #modo-demo')"), 'ajustes: controle da demonstração')
@@ -387,10 +475,18 @@ async def casal(t):
         if espera: await t.checa(espera in faixa, f'casal: visão {v}', faixa[:60])
         await t.tela('lancamentos')
         n = await t.ev("document.querySelectorAll('.lanc:not(.previsto)').length")
-        await t.checa(n > 0, f'casal: lançamentos na visão {v}', str(n))
         if v == 'parceiro':
-            borr = await t.ev("document.querySelectorAll('.lanc.censurado, .lanc .borrado, .censurado .lanc').length")
-            await t.checa(borr > 0, 'casal: lançamentos da outra pessoa borrados', str(borr))
+            # com tudo borrado nenhum lançamento da outra pessoa chega, só o aviso
+            aviso = await t.ev("document.querySelector('#tabela-lista')?.innerText || ''")
+            await t.checa(n == 0 and 'borrados' in aviso, 'casal: lançamentos da outra pessoa não chegam (só o aviso)', f'{n} {aviso[:60]}')
+            await t.tela('ajustes')
+            await t.checa(await t.ev("document.querySelector('#lbl-saldo-real').hidden"), 'casal: saldo informado só na própria conta')
+        else:
+            await t.checa(n > 0, f'casal: lançamentos na visão {v}', str(n))
+        if v == 'casal':
+            await t.q.wait_for_timeout(1000)
+            somas = await t.ev("[document.querySelector('.futuros > summary .neg'),...[...document.querySelectorAll('.futuros .dia')].filter(d=>d.querySelector('.censurado')).map(d=>d.querySelector('.dia-gasto'))].map(e=>e?.textContent||'').join('')")
+            await t.checa(await t.ev("!!document.querySelector('.futuros .censurado')") and not somas, 'casal: Próximos com linha borrada não mostram total', somas[:60])
 
 async def rodar(navegador, larg, alt, nome):
     ctx = await navegador.new_context(viewport={'width': larg, 'height': alt}, service_workers='block', accept_downloads=True)
@@ -400,7 +496,7 @@ async def rodar(navegador, larg, alt, nome):
     q.on('pageerror', lambda e: t.erros.append('ERRO JS ' + str(e)[:200]))
     q.on('console', lambda m: m.type == 'error' and 'Failed to load resource' not in m.text and 'TUNNEL' not in m.text and t.erros.append('console ' + m.text[:200]))
     await q.goto(BASE + '/#painel'); await q.wait_for_timeout(5000)
-    for n, f in [('painel', painel), ('fixas', fixas), ('lancamentos', lancamentos), ('rateio', rateio), ('objetivos', objetivos), ('ajustes', ajustes), ('chat', chat), ('casal', casal)]:
+    for n, f in [('painel', painel), ('fixas', fixas), ('lancamentos', lancamentos), ('rateio', rateio), ('revisar', revisar), ('objetivos', objetivos), ('ajustes', ajustes), ('chat', chat), ('casal', casal)]:
         await cenario(t, n, f)
     await ctx.close()
     print(f'\n[{nome}] {t.ok} ok, {len(t.falhas)} falhas, {len(t.erros)} erros de página')

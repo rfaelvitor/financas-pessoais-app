@@ -1,6 +1,6 @@
 // Guarda só a "casca" do app (html, js, css, imagens) pra abrir rápido. Os dados vêm sempre da API
-const VERSAO = 'painel-v77';
-const CASCA = ['/', '/index.html', '/estilo.css', '/app.js', '/calc.js', '/lancamentos.js', '/xlsx.js', '/novo.js', '/chat.js', '/objetivos.js', '/campos.js', '/contas.js', '/avisos.js', '/widgets.js', '/gestos.js', '/demo.js', '/icones.js', '/temas.js', '/abertura.js', '/abertura.css', '/movimento.js', '/notas.js', '/voltar.js', '/carteira.js', '/perfil.js', '/suporte.js', '/ocupado.js', '/sobrio.css', '/fixas.js', '/fixas-base.js', '/apresentacao.js', '/emoji.js', '/instalar.js', '/termos.html', '/vendor/echarts.min.js', '/vendor/lottie_light.min.js', '/animacoes/cofrinho-rosa.json', '/manifest.webmanifest', '/img/icone-192.png', '/img/icone-512.png', '/img/icone.svg'];
+const VERSAO = 'painel-v96';
+const CASCA = ['/', '/index.html', '/estilo.css', '/app.js', '/calc.js', '/lancamentos.js', '/xlsx.js', '/novo.js', '/chat.js', '/objetivos.js', '/campos.js', '/contas.js', '/avisos.js', '/widgets.js', '/gestos.js', '/demo.js', '/icones.js', '/temas.js', '/abertura.js', '/abertura.css', '/movimento.js', '/notas.js', '/voltar.js', '/carteira.js', '/perfil.js', '/suporte.js', '/ocupado.js', '/sobrio.css', '/fixas.js', '/fixas-base.js', '/privacidade.js', '/divisao.js', '/chaves.js', '/apresentacao.js', '/emoji.js', '/instalar.js', '/termos.html', '/vendor/echarts.min.js', '/vendor/lottie_light.min.js', '/animacoes/cofrinho-rosa.json', '/manifest.webmanifest', '/img/icone-192.png', '/img/icone-512.png', '/img/icone.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(CASCA)).catch(() => {}));
@@ -13,7 +13,8 @@ self.addEventListener('activate', e => {
 });
 
 // dados pra abrir sem internet: guarda a última resposta boa de cada leitura e usa quando a rede falha
-const DADOS = 'painel-dados';
+// o número sobe quando a cópia antiga pode ter algo que a outra pessoa não devia ver
+const DADOS = 'painel-dados-3';
 const OFFLINE = ['/api/dados', '/api/lancamentos', '/api/rateios', '/api/avisos', '/api/push/aparelhos', '/api/objetivos', '/api/simulacoes', '/api/chat/conversas', '/api/cdi', '/api/casal'];
 const chaveDados = req => { const u = new URL(req.url); u.searchParams.set('__conta', req.headers.get('x-conta') || ''); return u.href; };
 

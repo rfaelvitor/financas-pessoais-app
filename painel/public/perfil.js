@@ -1,9 +1,10 @@
-// conta da pessoa no app aberto: boas-vindas, bancos (Meu Pluggy), importar planilha, excluir conta e o painel do admin
+// conta da pessoa no app aberto: boas-vindas, bancos (Pluggy Passport), importar planilha, excluir conta e o painel do admin
 import { confirmar } from './campos.js';
 import { conta } from './contas.js';
 import { icone } from './icones.js';
 import { demoLigado } from './demo.js';
 import { montarChamadosAdmin } from './suporte.js';
+import { separarChaves } from './chaves.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -45,6 +46,16 @@ export function iniciarPerfil(c) {
   }
 }
 
+// o recado embaixo de um banco que precisa de atenção (os que estão em dia não dizem nada)
+const PASSPORT = '<a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener" data-ir-passport>Pluggy Passport</a>';
+const diaMes = iso => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const RECADOS = {
+  reconectar: () => `Precisa reconectar no ${PASSPORT}`,
+  parado: s => `Sem atualizar desde ${diaMes(s.desde)}. Toque em Atualizar no ${PASSPORT}`,
+  vence: s => `A autorização vence por volta de ${diaMes(s.ate)}. Renove no ${PASSPORT}`,
+};
+const recadoDoBanco = s => s ? `<span class="bl-recado">${RECADOS[s.tipo](s)}</span>` : '';
+
 // chamado ao abrir a aba Conta dos Ajustes
 let lendo = false;
 
@@ -54,37 +65,43 @@ async function lerAgora(url = '/api/sincronizar') {
   lendo = true;
   montarBancos();
   let r = {};
-  try { r = await fetch(url, { method: 'POST', credentials: 'same-origin' }).then(x => x.json()); } catch { r = { erro: 'sem resposta do servidor' }; }
+  // os bancos desta tela são sempre os da própria pessoa, mesmo com a conta da outra aberta
+  try { r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'x-conta': conta.info?.eu?.dono || '' } }).then(x => x.json()); } catch { r = { erro: 'sem resposta do servidor' }; }
   lendo = false;
   if (r.ok) { ctx.avisar(r.conferencia ? `Conferido: ${r.conferencia.conferidos} batem, ${r.conferencia.novos} entraram, ${r.conferencia.sem_par} pra revisar` : r.novos ? `${r.novos} lançamentos novos dos bancos` : 'Bancos lidos', 6000); await ctx.recarregar(); }
-  else ctx.avisar(r.reconectar ? 'Um banco precisa ser reconectado no Meu Pluggy' : (r.motivo || `Não leu os bancos: ${r.erro || 'erro'}`), 6000);
+  else ctx.avisar(r.reconectar ? 'Um banco precisa ser reconectado no Pluggy Passport' : (r.motivo || `Não leu os bancos: ${r.erro || 'erro'}`), 6000);
   montarBancos();
 }
 
 export async function montarBancos() {
   const el = $('#bancos-corpo');
   if (!el) return;
-  if (demoLigado()) { el.innerHTML = '<p class="dica">Na demonstração os bancos são de exemplo. Fora dela, é aqui que você conecta os seus pelo Meu Pluggy.</p>'; return; }
+  if (demoLigado()) { el.innerHTML = '<p class="dica">Na demonstração os bancos são de exemplo. Fora dela, é aqui que você conecta os seus pelo Pluggy Passport.</p>'; return; }
   el.innerHTML = '<p class="dica">Carregando…</p>';
   let b;
   try { b = (await pedir('/api/perfil')).bancos; } catch (e) { el.innerHTML = `<p class="dica">Não carregou: ${esc(e.message)}</p>`; return; }
+  // as boas-vindas usam isso pra não pedir os bancos de novo
+  const setup = ctx.api()?.perfil?.setup;
+  if (setup) setup.bancos = b.configurado;
   if (!b.configurado) {
-    el.innerHTML = `<p class="dica">Conecte seus bancos pelo Meu Pluggy e o app lê o extrato, os cartões e os investimentos sozinho, várias vezes por dia.</p>
+    el.innerHTML = `<p class="dica">Conecte seus bancos pelo Pluggy Passport (antigo Meu Pluggy) e o app lê o extrato, os cartões e os investimentos sozinho, várias vezes por dia.</p>
       <div class="linha-acao"><button type="button" class="botao peq" data-conectar>${icone('plug', 16)}Conectar bancos</button></div>`;
   } else {
     const u = b.ultima;
     const status = lendo || u?.rodando ? 'Lendo seus bancos agora. Pode levar até um minuto…'
       : !u ? 'Ainda não leu. Toque em "Ler agora" (depois disso, o app lê sozinho várias vezes por dia)'
         : u.status === 'ok' ? `Última leitura em ${quando(u.quando)}` : `A última leitura falhou${u.motivo ? `: ${esc(u.motivo)}` : ''}`;
-    el.innerHTML = `<ul class="bancos-lista">${b.itens.map(i => `<li data-item="${esc(i.id)}">${icone('building-bank', 16)}<span class="bl-nome">${i.nome ? esc(i.nome) : '<i>Sem nome</i>'}<small>${esc(i.id.slice(0, 8))}…</small></span>
+    el.innerHTML = `<ul class="bancos-lista">${b.itens.map(i => `<li data-item="${esc(i.id)}">${icone('building-bank', 16)}<span class="bl-nome">${i.nome ? esc(i.nome) : '<i>Sem nome</i>'}<small>${esc(i.id.slice(0, 8))}…</small>${recadoDoBanco(i.situacao)}</span>
         <button type="button" class="ic-btn" data-renomear aria-label="Dar nome">${icone('pencil', 16)}</button></li>`).join('')}</ul>
       <p class="dica">Toque no lápis pra dar o nome do banco a cada conexão (Nubank, Inter...). É o nome que aparece nos lançamentos e no saldo.</p>
       <p class="dica ${u && u.status !== 'ok' && !u.rodando && !lendo ? 'erro-txt' : ''}">${status}</p>
       ${b.conferencia ? `<p class="dica">Conferência de ${quando(b.conferencia.quando)}: ${b.conferencia.conferidos} lançamentos batem com o banco, ${b.conferencia.novos} faltavam e entraram${b.conferencia.sem_par ? `, ${b.conferencia.sem_par} da sua planilha não apareceram no banco (estão em Lançamentos → Revisar)` : ''}.</p>` : ''}
       <div class="linha-acao"><button type="button" class="botao peq" data-ler ${lendo || u?.rodando ? 'disabled' : ''}>${icone('refresh', 16)}Ler agora</button>
         <button type="button" class="botao claro peq" data-conferir ${lendo || u?.rodando ? 'disabled' : ''}>Conferir 3 meses</button>
-        <button type="button" class="botao claro peq" data-conectar>Trocar chaves</button>
+        <button type="button" class="botao claro peq" data-conectar>Adicionar banco</button>
         <button type="button" class="botao claro peq perigo-claro" data-desconectar>Desconectar</button></div>`;
+    // na volta de lá o app lê o banco e refaz esta lista
+    el.querySelectorAll('[data-ir-passport]').forEach(a => a.onclick = () => { try { localStorage.setItem('foi-passport', Date.now()); } catch { /* sem storage */ } });
     el.querySelector('[data-ler]').onclick = () => lerAgora();
     el.querySelector('[data-conferir]').onclick = async () => {
       if (!(await confirmar({ titulo: 'Conferir os últimos 3 meses?', corpo: '<p>O app lê 3 meses dos seus bancos e compara com os lançamentos. O que faltar entra marcado pra você ver, o que está na sua planilha e não aparece no banco fica em Revisar, e o app aprende os nomes e categorias que você usa. Leva até um minuto.</p>', ok: 'Conferir' }))) return;
@@ -104,7 +121,7 @@ export async function montarBancos() {
       inp.onkeydown = e => { if (e.key === 'Enter') salvar(); };
     });
   }
-  el.querySelector('[data-conectar]').onclick = () => abrirBancos();
+  el.querySelector('[data-conectar]').onclick = () => abrirBancos(b.itens.map(i => i.id));
   const des = el.querySelector('[data-desconectar]');
   if (des) des.onclick = async () => {
     if (!(await confirmar({ titulo: 'Desconectar os bancos?', corpo: '<p>O app para de ler os bancos e apaga as chaves guardadas. Os lançamentos que já entraram continuam aqui.</p>', ok: 'Desconectar', perigo: true }))) return;
@@ -116,19 +133,54 @@ export async function montarBancos() {
 // ---------- bancos ----------
 const PASSOS_PLUGGY = `
   <ol class="tutorial">
-    <li>Crie a sua conta grátis em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a> e conecte lá os seus bancos (Nubank, Inter, cartões...).</li>
-    <li>Com o mesmo login, entre em <a href="https://dashboard.pluggy.ai" target="_blank" rel="noopener">dashboard.pluggy.ai</a>, vá em <b>Applications</b> e crie uma aplicação (qualquer nome).</li>
-    <li>Na aplicação, abra <b>Demo</b>, toque em <b>Connect Account</b> e escolha <b>MeuPluggy</b>. Faça isso uma vez pra cada banco que quiser trazer.</li>
-    <li>Em <b>Connected Items</b>, copie o ID de cada conexão. Na linha da aplicação ficam o <b>Client ID</b> e o <b>Client Secret</b> (o secret só aparece uma vez: copie na hora).</li>
+    <li>Entre em <a href="https://passport.pluggy.ai" target="_blank" rel="noopener">passport.pluggy.ai</a> (é grátis), verifique o seu CPF e conecte lá os seus bancos (Nubank, Inter, cartões...).</li>
+    <li>Abra o <a href="https://passport.pluggy.ai/api/auth/login?returnTo=%2Facesso-api" target="_blank" rel="noopener"><b>Acesso via API</b></a>, crie um time pessoal se ele pedir, marque os bancos que quer trazer e toque em <b>Criar acesso</b>.</li>
+    <li>Copie o <b>Client ID</b> e o <b>Client Secret</b> e cole no campo abaixo (o secret só aparece uma vez: copie na hora).</li>
+    <li>Em <b>Conexões na API</b>, espere cada banco ficar <b>Disponível na API</b>, copie o ID embaixo dele e cole no mesmo campo. Banco conectado depois precisa ser marcado ali também.</li>
   </ol>`;
 
-function formBancos() {
-  return `${PASSOS_PLUGGY}
-    <label>Client ID <input name="client_id" autocomplete="off" spellcheck="false" placeholder="parece com 1a2b3c4d-..."></label>
-    <label>Client Secret <input name="client_secret" type="password" autocomplete="off" spellcheck="false"></label>
-    <label>IDs das conexões <textarea name="itens" rows="3" spellcheck="false" placeholder="um por linha"></textarea>
-      <small class="dica">As chaves ficam guardadas criptografadas e só servem pra ler. Ninguém consegue mexer no seu dinheiro com elas.</small></label>
+const PASSOS_BANCO_NOVO = `
+  <ol class="tutorial">
+    <li>Conecte o banco em <a href="https://passport.pluggy.ai" target="_blank" rel="noopener">passport.pluggy.ai</a>.</li>
+    <li>Abra o <a href="https://passport.pluggy.ai/api/auth/login?returnTo=%2Facesso-api" target="_blank" rel="noopener"><b>Acesso via API</b></a>, marque o banco novo e espere ficar <b>Disponível na API</b>.</li>
+    <li>Copie o ID embaixo dele e cole aqui. As chaves o app já tem.</li>
+  </ol>`;
+
+// novo: as chaves o app já tem, falta só o ID do banco
+function formBancos(ids = [], novo = false) {
+  const guardada = novo ? 'já guardado' : '';
+  return `${novo ? PASSOS_BANCO_NOVO : PASSOS_PLUGGY}
+    <label>Cole aqui o que copiou <textarea name="colar" rows="3" autocomplete="off" spellcheck="false" placeholder="um código por vez ou tudo junto: o app separa"></textarea></label>
+    <p class="dica" data-achou role="status" hidden></p>
+    <details class="bv-det" data-codigos${ids.length ? ' open' : ''}><summary>Ver ou corrigir os códigos</summary>
+    <label>Client ID <input name="client_id" autocomplete="off" spellcheck="false" placeholder="${guardada || 'parece com 1a2b3c4d-...'}"></label>
+    <label>Client Secret <input name="client_secret" type="password" autocomplete="off" spellcheck="false" placeholder="${guardada}"></label>
+    <label>IDs das conexões <textarea name="itens" rows="3" spellcheck="false" placeholder="um por linha">${esc(ids.join('\n'))}</textarea>
+      ${ids.length ? `<small class="dica">As conexões de agora já estão na lista. Ponha a nova numa linha a mais; a que você apagar deixa de ser lida.${novo ? '' : ' Se criou um acesso novo no Passport, troque todas pelos IDs de lá.'}</small>` : ''}</label></details>
+    <p class="dica">As chaves ficam guardadas criptografadas e só servem pra ler. Ninguém consegue mexer no seu dinheiro com elas.</p>
     <p class="dica erro-txt" data-erro hidden></p>`;
+}
+
+// o que for colado sai do campo, vai pro lugar certo e o app diz o que ainda falta
+function ligarColar(raiz, novo = false) {
+  const [colar, cid, seg, itens] = ['colar', 'client_id', 'client_secret', 'itens'].map(n => raiz.querySelector(`[name="${n}"]`));
+  const achou = raiz.querySelector('[data-achou]');
+  const lista = () => itens.value.split(/[\s,;]+/).filter(Boolean);
+  const dizer = () => {
+    const n = lista().length;
+    const chaves = novo && !seg.value.trim() ? [] : [[cid.value.trim(), 'Client ID'], [seg.value.trim(), 'Client Secret']];
+    const partes = [...chaves, [n, n ? `${n} ${n === 1 ? 'conexão' : 'conexões'}` : 'ID das conexões']];
+    const nomes = tem => partes.filter(([v]) => !!v === tem).map(([, nome]) => nome).join(', ');
+    achou.hidden = false;
+    achou.textContent = [nomes(true) && `Já tem: ${nomes(true)}`, nomes(false) ? `Falta: ${nomes(false)}` : 'Pode conectar'].filter(Boolean).join('. ');
+  };
+  colar.oninput = () => {
+    const r = separarChaves(colar.value, { client_id: cid.value.trim(), client_secret: seg.value.trim(), itens: lista() }, novo);
+    if (r.achou) { cid.value = r.client_id; seg.value = r.client_secret; itens.value = r.itens.join('\n'); colar.value = ''; }
+    if (r.achou || !colar.value.trim()) dizer();
+    else { achou.hidden = false; achou.textContent = 'Não achei nenhum código nesse texto'; }
+  };
+  for (const c of [cid, seg, itens]) c.oninput = dizer;
 }
 
 async function salvarBancos(raiz, botao) {
@@ -145,23 +197,30 @@ async function salvarBancos(raiz, botao) {
     return true;
   } catch (e) {
     erro.textContent = e.message; erro.hidden = false;
+    raiz.querySelector('[data-codigos]').open = true;
     return false;
   } finally { botao.disabled = false; botao.innerHTML = texto; }
 }
 
-function abrirBancos() {
-  const d = janela('dlg-bancos', `<h2>Conectar bancos</h2><div class="bancos-form">${formBancos()}</div>
-    <div class="acoes"><span class="dir"><button type="button" class="botao claro" data-fechar>Cancelar</button><button type="button" class="botao" data-salvar>Conectar</button></span></div>`);
+function abrirBancos(ids, novo = ids.length > 0) {
+  const d = janela('dlg-bancos', `<h2>${novo ? 'Adicionar banco' : 'Conectar bancos'}</h2><div class="bancos-form">${formBancos(ids, novo)}</div>
+    <div class="acoes">${novo ? '<button type="button" class="botao claro" data-trocar>Trocar chaves</button>' : ''}<span class="dir"><button type="button" class="botao claro" data-fechar>Cancelar</button><button type="button" class="botao" data-salvar>Conectar</button></span></div>`);
+  ligarColar(d, novo);
+  // troca o miolo sem fechar: fechar e reabrir na hora confunde o botão voltar do celular
+  if (novo) d.querySelector('[data-trocar]').onclick = () => abrirBancos(ids, false);
   d.querySelector('[data-salvar]').onclick = async e => {
     if (await salvarBancos(d, e.currentTarget)) { d.close(); lerAgora(); }
   };
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 
 function janela(id, html) {
   let d = document.getElementById(id);
   if (!d) { d = document.createElement('dialog'); d.id = id; d.dataset.semDescartar = ''; document.body.append(d); }
+  // com a janela já aberta, o X do canto continua
+  const x = d.open && d.querySelector(':scope > .dlg-x');
   d.innerHTML = html;
+  if (x) d.prepend(x);
   d.querySelector('[data-fechar]')?.addEventListener('click', () => d.close());
   return d;
 }
@@ -416,11 +475,13 @@ export function abrirBoasVindas(inicio) {
     bSeguir.disabled = false;
     corpo.innerHTML = `<div class="bv-ic">${icone('building-bank', 28)}</div>
       <h2>Conecte seus bancos</h2>
-      <p class="dica">O app lê o extrato, os cartões (até as compras pendentes) e os investimentos pelo Meu Pluggy, que é gratuito pra uso pessoal. Os lançamentos entram sozinhos.</p>
+      <p class="dica">O app lê o extrato, os cartões (até as compras pendentes) e os investimentos pelo Pluggy Passport, que é gratuito pra uso pessoal. Os lançamentos entram sozinhos.</p>${feito.bancos ? `<p class="imp-ok">${icone('check', 18)}<span>Seus bancos já estão conectados. Pra adicionar outro: Ajustes → Conta.</span></p>` : `
       <details class="bv-det"><summary>Como pegar as chaves</summary>${PASSOS_PLUGGY}</details>
-      <div class="bancos-form">${formBancos().replace(PASSOS_PLUGGY, '')}</div>`;
+      <div class="bancos-form">${formBancos().replace(PASSOS_PLUGGY, '')}</div>`}`;
+    if (feito.bancos) { bSeguir.onclick = () => ir(passo + 1); return; }
+    ligarColar(corpo);
     bSeguir.onclick = async () => {
-      const preenchido = ['client_id', 'client_secret', 'itens'].some(n => corpo.querySelector(`[name="${n}"]`).value.trim());
+      const preenchido = ['colar', 'client_id', 'client_secret', 'itens'].some(n => corpo.querySelector(`[name="${n}"]`).value.trim());
       if (!preenchido) { ir(passo + 1); return; }
       if (await salvarBancos(corpo, bSeguir)) { feito.bancos = true; ir(passo + 1); lerAgora(); }
     };
@@ -428,7 +489,7 @@ export function abrirBoasVindas(inicio) {
 
   function dinheiro() {
     const C = ctx.contas();
-    const temCarteira = !!ctx.api().investimentos?.length;
+    const temCarteira = !!ctx.api().investimentos?.some(x => x.subtipo !== 'Cofrinho');
     corpo.innerHTML = `<div class="bv-ic">${icone('pig-money', 28)}</div>
       <h2>Seu dinheiro guardado</h2>
       <p class="dica">Com isso o painel mostra o total certo, quanto rende por mês e quanto falta pros seus objetivos.</p>
@@ -736,19 +797,22 @@ export async function montarAdmin() {
   const fonte = hojeIa.real != null && hojeIa.real >= hojeIa.neurons ? `medido pela Cloudflare${hojeIa.medido_em ? ` às ${new Date(hojeIa.medido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}` : 'estimativa do app';
   const cartaoIa = ia ? `<div class="adm-ia"><div class="adm-ia-topo"><b>IA grátis desde as 21h</b><span>${pctIa}% da cota${acabou ? ' · <span class="erro-txt">acabou</span>' : ''}</span></div>
       <span class="adm-ia-barra"><i style="width:${pctIa}%"></i></span>
-      <small>~${gasto(hojeIa).toLocaleString('pt-BR')} de ${ia.cota.toLocaleString('pt-BR')} neurons (${fonte}) · ${hojeIa.chamadas} ${hojeIa.chamadas === 1 ? 'chamada' : 'chamadas'} do app${Object.keys(hojeIa.modelos).length ? `: ${Object.entries(hojeIa.modelos).map(([k, n]) => `${esc(k)} ${n}`).join(', ')}` : ''}. Volta às 21h.</small>
+      <small title="${esc(fonte)}">${gasto(hojeIa).toLocaleString('pt-BR')} de ${ia.cota.toLocaleString('pt-BR')} neurons · volta às 21h</small>
       ${ia.dias.filter(d => d !== hojeIa).length ? `<small>Dias anteriores: ${ia.dias.filter(d => d !== hojeIa).slice(0, 7).map(d => `${d.dia.slice(8)}/${d.dia.slice(5, 7)} ${Math.min(100, Math.round(gasto(d) / ia.cota * 100))}%`).join(' · ')}</small>` : ''}</div>` : '';
-  el.innerHTML = `${cartaoIa}<p class="dica">${us.length} ${us.length === 1 ? 'conta' : 'contas'}, ${ativos} usaram nos últimos 7 dias. Toda mudança no código chega pra todo mundo; ajustes de uma pessoa só ficam em "Ajustar".</p>
-    <ul class="adm-lista">${us.map(u => {
+  el.innerHTML = `${cartaoIa}<p class="dica">${us.length} ${us.length === 1 ? 'conta' : 'contas'} · ${ativos} ${ativos === 1 ? 'ativa' : 'ativas'} na semana</p>
+    <ul class="adm-lista">${[...us].sort((a, b) => atencao(b) - atencao(a)).map(u => {
       const leu = u.leitura ? (u.leitura.status === 'ok' ? `leu ${quando(u.leitura.quando)}` : `<span class="erro-txt">leitura ${esc(u.leitura.status)}</span>`) : 'sem leitura';
       const lc = u.flags?.limite_chat ?? lim.chat, la = u.flags?.limite_audio ?? lim.audio;
-      return `<li class="adm-u${u.bloqueado ? ' pausada' : ''}" data-dono="${esc(u.dono)}">
-        <div class="adm-cab"><b>${esc(u.nome || u.email)}</b><small>${esc(u.email)} · ${esc(u.dono)}</small>${u.bloqueado ? '<span class="pill-p">pausada</span>' : ''}</div>
+      const sd = u.saude || {};
+      const alerta = (u.leitura && u.leitura.status !== 'ok') || sd.saldo_fora || sd.formatos_novos;
+      return `<li class="adm-u${u.bloqueado ? ' pausada' : ''}" data-dono="${esc(u.dono)}"><details>
+        <summary><span class="adm-u-nome"><b>${esc(u.nome || u.email)}</b><small>${esc(u.email)}</small></span>
+          <span class="adm-u-sinais">${u.bloqueado ? '<span class="pill-p">pausada</span>' : ''}${sd.observacao ? '<span class="pill-p obs">observação</span>' : ''}${alerta ? '<i class="ponto" title="precisa de atenção"></i>' : ''}${icone('chevron-down', 16)}</span></summary>
         <div class="adm-num"><span>${u.lancamentos} lançamentos</span><span>${u.bancos} bancos${u.bancos && !u.tem_chave && u.dono !== 'rafael' ? ' (sem chave)' : ''}</span><span>${u.aparelhos} aparelhos</span><span>IA hoje ${u.chat_hoje}/${lc}</span><span>áudio ${u.audio_hoje}/${la}</span></div>
         <div class="adm-num"><span>entrou ${quando(u.criado_em) || '-'}</span><span>último acesso ${quando(u.ultimo_acesso) || '-'}</span><span>${leu}</span>${u.boas_vindas_em ? '' : '<span>boas-vindas pendentes</span>'}</div>
         ${linhaSaude(u.saude)}
         <div class="linha-acao"><button type="button" class="botao claro peq" data-ajustar>Ajustar</button>
-          ${u.dono === conta.info?.eu?.dono ? '' : `<button type="button" class="botao claro peq ${u.bloqueado ? '' : 'perigo-claro'}" data-pausar>${u.bloqueado ? 'Reativar' : 'Pausar'}</button>`}</div></li>`;
+          ${u.dono === conta.info?.eu?.dono ? '' : `<button type="button" class="botao claro peq ${u.bloqueado ? '' : 'perigo-claro'}" data-pausar>${u.bloqueado ? 'Reativar' : 'Pausar'}</button>`}</div></details></li>`;
     }).join('')}</ul><div id="adm-formatos"></div>`;
   montarFormatos();
   for (const li of el.querySelectorAll('.adm-u')) {
@@ -765,31 +829,34 @@ export async function montarAdmin() {
   }
 }
 
+// conta com leitura falhando, saldo que não fecha ou formato novo vem primeiro na lista
+const atencao = u => ((u.leitura && u.leitura.status !== 'ok') || u.saude?.saldo_fora || u.saude?.formatos_novos ? 2 : 0) + (u.saude?.observacao ? 1 : 0);
+
 // saúde da leitura de uma conta: quanto entrou sozinho, o que espera revisão, se o saldo acompanha o banco e formatos novos
 function linhaSaude(sd) {
-  if (!sd || !(sd.total || sd.maior_salto || sd.formatos_novos || sd.observacao)) return '';
-  const auto = sd.total ? Math.round((1 - sd.revisados / sd.total) * 100) : null;
+  if (!sd || !(sd.total || sd.saldo_fora || sd.formatos_novos || sd.observacao)) return '';
+  const auto = sd.total ? Math.round((1 - sd.pendentes / sd.total) * 100) : null;
   const itens = [
-    sd.observacao ? '<span class="pill-p obs">em observação</span>' : '',
     auto != null ? `<span>${auto}% sozinho em 30 dias</span>` : '',
     sd.pendentes ? `<span>${sd.pendentes} pra revisar</span>` : '',
-    sd.saltos ? `<span class="erro-txt">saldo pulou ${sd.saltos}x na semana (até ${dinheiroBr(sd.maior_salto)})</span>` : sd.dias >= 2 ? '<span>saldo acompanhando o banco</span>' : '',
+    sd.saldo_fora ? '<span class="erro-txt">saldo não fecha com o extrato há 3 dias ou mais</span>' : sd.dias >= 2 ? '<span>saldo acompanhando o banco</span>' : '',
     sd.formatos_novos ? `<span class="erro-txt">${sd.formatos_novos} ${sd.formatos_novos === 1 ? 'formato novo' : 'formatos novos'}</span>` : '',
   ].filter(Boolean);
   return `<div class="adm-num adm-saude">${itens.join('')}</div>`;
 }
-const dinheiroBr = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-// formatos de transação que os bancos mandaram pela primeira vez: é por aqui que conta nova traz surpresa
+// formatos de transação de cada banco, agrupados e recolhidos; o novo ganha um ponto
 async function montarFormatos() {
   const el = document.getElementById('adm-formatos');
   if (!el) return;
   let f;
   try { f = await pedir('/api/admin/formatos'); } catch { el.innerHTML = ''; return; }
-  el.innerHTML = `<details class="adm-formatos"${f.novos.length ? ' open' : ''}><summary><b>Formatos dos bancos</b><small>${f.total} conhecidos em ${f.bancos} ${f.bancos === 1 ? 'banco' : 'bancos'} · ${f.novos.length} ${f.novos.length === 1 ? 'novo' : 'novos'} em 2 semanas</small></summary>
-    <p class="dica">Cada formato é um jeito de um banco mandar um tipo de transação, sem valor nem nome. Formato novo é onde aparece surpresa: confira se o que o app decidiu faz sentido.</p>
-    ${f.novos.length ? `<ul class="adm-fmt">${f.novos.map(x => `<li><div><b>${esc(x.instituicao)}</b> <small>${x.cartao ? 'cartão' : 'conta'} · ${x.exemplo.amount < 0 ? 'saída' : 'entrada'}${x.exemplo.operationType ? ` · ${esc(x.exemplo.operationType)}` : ''}</small></div>
-      <code>${esc(x.exemplo.description || '(sem descrição)')}</code><small>${esc(x.decisao || '')} · ${x.contas} ${x.contas === 1 ? 'conta' : 'contas'} · visto ${x.vezes}x desde ${quando(x.primeira)}</small></li>`).join('')}</ul>` : '<p class="dica">Nenhum formato novo.</p>'}</details>`;
+  const bancos = new Map();
+  for (const x of f.formatos) (bancos.get(x.instituicao) || bancos.set(x.instituicao, []).get(x.instituicao)).push(x);
+  const item = x => `<li${x.novo ? ' class="novo"' : ''}><code>${esc(x.exemplo.description || '(sem descrição)')}</code>
+    <small>${x.cartao ? 'cartão' : 'conta'} · ${x.exemplo.amount < 0 ? 'saída' : 'entrada'} → ${esc(x.decisao || '?')}</small></li>`;
+  el.innerHTML = `<details class="adm-formatos"><summary><b>Formatos dos bancos</b><small>${f.total} · ${f.novos} ${f.novos === 1 ? 'novo' : 'novos'}</small>${icone('chevron-down', 16)}</summary>
+    ${[...bancos].map(([b, xs]) => { const n = xs.filter(x => x.novo).length; return `<details class="adm-fmt-banco"><summary>${esc(b)} <small>${xs.length}${n ? ` · ${n} ${n === 1 ? 'novo' : 'novos'}` : ''}</small></summary><ul class="adm-fmt">${xs.map(item).join('')}</ul></details>`; }).join('') || '<p class="dica">Nenhum ainda.</p>'}</details>`;
 }
 
 function ajustarUsuario(u, salvar) {

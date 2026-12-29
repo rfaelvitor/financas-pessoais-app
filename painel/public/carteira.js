@@ -25,19 +25,20 @@ function logoInst(nome) {
 const icCartao = () => `<span class="banco-logo cc-ic">${icone('credit-card', 16)}</span>`;
 
 // no card Investido: uma linha por instituição, como as contas. O resto do detalhe fica na janela
-export function desenharInvestido(put, saldoCalc) {
+const quantos = ls => `${ls.length} ${ls.every(a => a.subtipo === 'Cofrinho') ? 'cofrinho' : 'ativo'}${ls.length === 1 ? '' : 's'}`;
+export function desenharInvestido(put, pelosLanc) {
   const P = h.P(), el = document.getElementById('n-invest-inst');
   if (!el) return false;
-  const cart = C.carteira(P, saldoCalc);
+  const cart = C.carteira(P, pelosLanc);
   if (!cart.lista.length) { el.innerHTML = ''; el.hidden = true; return false; }
   el.hidden = false;
-  el.innerHTML = cart.lista.map(g => `<li>${logoInst(g.instituicao)}<span class="banco-nome">${h.esc(g.instituicao)} <small>${g.ativos.length} ${g.ativos.length === 1 ? 'ativo' : 'ativos'}</small></span><b class="banco-valor">${h.m(g.valor)}</b><span></span></li>`).join('');
+  el.innerHTML = cart.lista.map(g => `<li>${logoInst(g.instituicao)}<span class="banco-nome">${h.esc(g.instituicao)} <small>${quantos(g.ativos)}</small></span><b class="banco-valor">${h.m(g.valor)}</b><span></span></li>`).join('');
   put('investAno', ''); put('investRende', '');
   return true;
 }
 
 // evolução do total investido, pelos retratos diários
-function grafico(hist) {
+function grafico(hist, semCofrinhos) {
   const porDia = new Map();
   for (const x of hist) porDia.set(x.dia, (porDia.get(x.dia) || 0) + x.valor);
   const pts = [...porDia.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -47,16 +48,20 @@ function grafico(hist) {
   const linha = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
   const dif = vs.at(-1) - vs[0];
   return `<div class="cart-graf"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${linha}L${W},${H}L0,${H}Z" class="area"/><path d="${linha}" class="linha"/></svg>
-    <p class="cart-nota">De ${dataBr(pts[0][0])} a ${dataBr(pts.at(-1)[0])}: <b class="${dif >= 0 ? 'pos' : 'neg'}">${dif >= 0 ? '+' : '−'}${h.m(Math.abs(dif))}</b> (inclui aplicações e resgates)</p></div>`;
+    <p class="cart-nota">De ${dataBr(pts[0][0])} a ${dataBr(pts.at(-1)[0])}: <b class="${dif >= 0 ? 'pos' : 'neg'}">${dif >= 0 ? '+' : '−'}${h.m(Math.abs(dif))}</b> (inclui aplicações e resgates${semCofrinhos ? ', sem os cofrinhos' : ''})</p></div>`;
 }
 
 const ehResgate = t => /sell|resgat|withdraw/i.test(t);
+const taxaDe = a => (a.taxa != null ? `${a.taxa.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%${a.indexador ? ` do ${h.esc(a.indexador)}` : ''}` : '');
+const movsHtml = movs => (movs?.length ? `<details class="ativo-movs"><summary>Movimentações (${movs.length})</summary>${movs.some(mv => /buy|aplic/i.test(mv.tipo)) ? '' : '<p class="cart-nota">O banco só mandou os resgates; as aplicações mais antigas não vêm pela Pluggy.</p>'}<ul>${movs.map(mv => `<li><span>${ehResgate(mv.tipo) ? 'Resgate' : /buy|aplic/i.test(mv.tipo) ? 'Aplicação' : h.esc(mv.tipo)}<small>${dataBr(mv.data)}</small></span><b class="${ehResgate(mv.tipo) ? 'neg' : 'pos'}">${ehResgate(mv.tipo) ? '−' : '+'}${h.m(mv.valor)}</b></li>`).join('')}</ul></details>` : '');
+// cofrinhos do banco num bloco só: o banco não separa o que cada um rendeu
+const cofrinhosHtml = g => `<article class="inv-ativo">${g.ativos.filter(C.ehCofrinho).map(a => `<div class="ativo-topo"><span><b>${h.esc(a.nome)}</b>${a.taxa != null ? `<small>${taxaDe(a)}</small>` : ''}</span><b>${h.m(a.saldo)}</b></div>`).join('')}
+  ${g.rendLido ? `<p class="cart-nota">Já renderam <b class="pos">${h.m(g.rendLido)}</b></p>` : ''}${movsHtml(g.movs)}</article>`;
 
 function abrirInvestimentos() {
   const P = h.P(), dlg = document.getElementById('dlg-invest');
   const s = C.saldos(P);
-  const pelosLanc = C.saldos({ ...P, investimentos: [] }).investimento;
-  const cart = C.carteira(P, pelosLanc);
+  const cart = C.carteira(P, s.pelosLanc);
   if (!cart.lista.length) cart.total = s.investimento;
   const atualizado = P.investimentos?.[0]?.atualizado_em;
   const mes = C.rendeuNoMes(P);
@@ -67,22 +72,22 @@ function abrirInvestimentos() {
   if (!cart.lista.length) {
     html += '<p class="cart-nota">Os ativos aparecem aqui depois da próxima leitura dos bancos.</p>';
   } else {
-    html += grafico(P.investHist || []);
+    if (P.investHist?.length) html += grafico(P.investHist, cart.lista.some(g => g.cofrinhos));
     for (const g of cart.lista) {
       html += `<section class="cart-inst"><h3>${logoInst(g.instituicao)}<span>${h.esc(g.instituicao)}</span><b>${h.m(g.valor)}</b></h3>`;
-      for (const a of g.ativos) {
+      if (g.cofrinhos) html += cofrinhosHtml(g);
+      for (const a of g.ativos.filter(x => !C.ehCofrinho(x))) {
         // cofrinho estimado: o que a leitura já viu render (os rendimentos de antes do saldo informado também contam aqui)
         const ganho = a.ext_id === 'cofrinho' && a.rendLido != null ? Math.max(a.rendLido, Math.round((a.saldo - a.investido) * 100) / 100)
           : a.investido != null ? Math.round((a.saldo - a.investido) * 100) / 100 : null;
-        const rent = a.taxa != null ? `${a.taxa.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%${a.indexador ? ` do ${h.esc(a.indexador)}` : ''}` : '—';
         html += `<article class="inv-ativo"><div class="ativo-topo"><span><b>${h.esc(a.nome)}</b><small>${h.esc([a.subtipo || a.tipo, a.codigo].filter(Boolean).join(' · '))}</small></span><b>${h.m(a.saldo)}</b></div>
           <dl class="ativo-dados">
             <div><dt>Valor investido</dt><dd>${a.investido != null ? h.m(a.investido) : '—'}</dd></div>
             <div><dt>Rendeu</dt><dd class="${ganho >= 0 ? 'pos' : 'neg'}">${ganho != null ? `${h.m(ganho)}${a.investido ? ` <small>${pct(ganho / a.investido)}</small>` : ''}` : '—'}</dd></div>
-            <div><dt>Rentabilidade</dt><dd>${rent}</dd></div>
+            <div><dt>Rentabilidade</dt><dd>${taxaDe(a) || '—'}</dd></div>
             <div><dt>Vencimento</dt><dd>${a.vencimento ? dataBr(a.vencimento) : a.subtipo === 'Cofrinho' ? 'Sem vencimento' : '—'}</dd></div>
           </dl>
-          ${a.movs?.length ? `<details class="ativo-movs"><summary>Movimentações (${a.movs.length})</summary>${a.movs.some(mv => /buy|aplic/i.test(mv.tipo)) ? '' : '<p class="cart-nota">O banco só mandou os resgates; as aplicações mais antigas não vêm pela Pluggy.</p>'}<ul>${a.movs.map(mv => `<li><span>${ehResgate(mv.tipo) ? 'Resgate' : /buy|aplic/i.test(mv.tipo) ? 'Aplicação' : h.esc(mv.tipo)}<small>${dataBr(mv.data)}</small></span><b class="${ehResgate(mv.tipo) ? 'neg' : 'pos'}">${ehResgate(mv.tipo) ? '−' : '+'}${h.m(mv.valor)}</b></li>`).join('')}</ul></details>` : ''}
+          ${movsHtml(a.movs)}
         </article>`;
       }
       html += '</section>';
@@ -204,7 +209,8 @@ export function desenharCartoes() {
   const P = h.P(), el = document.getElementById('n-cartoes');
   if (!el) return;
   const cs = visiveis(P), corpo = el.querySelector('.cart-resumo');
-  if (!cs.length) { corpo.innerHTML = '<p class="cart-nota">Os cartões aparecem aqui depois da próxima leitura dos bancos.</p>'; return; }
+  const so = P.saldosOcultos, nota = so ? `<p class="cart-nota">${icone('lock', 13)} Cartões de ${h.esc(so.quem)} borrados até ${so.ate.split('-').reverse().slice(0, 2).join('/')}</p>` : '';
+  if (!cs.length) { corpo.innerHTML = nota || '<p class="cart-nota">Os cartões aparecem aqui depois da próxima leitura dos bancos.</p>'; return; }
   const L = limites(cs);
   const fatura = cs.reduce((t, c) => t + (c.fatura || 0), 0);
   const usado = L.total ? Math.min(1, fatura / L.total) : 0;
@@ -233,7 +239,7 @@ export function desenharCartoes() {
   c3 += abertas.length ? `<ul class="compras">${abertas.map(([c, t]) => linhaCompra(t, c).replace('</b><small>', `${nomeC(c)}</b><small>`)).join('')}</ul>` : '<p class="cart-nota">Nada na próxima fatura ainda.</p>';
   if (futLista.length) c3 += `<small class="cc-rot cc-sub">Parcelas nas próximas</small><ul class="cc-meses">${futLista.map(([ym, v]) => `<li><span>${nomeMes(ym)}</span><b>${h.m(v)}</b></li>`).join('')}</ul>`;
   c3 += '</div>';
-  corpo.innerHTML = `<div class="cc-grade">${c1}${c2}${c3}</div>`;
+  corpo.innerHTML = `<div class="cc-grade">${c1}${c2}${c3}</div>${nota}`;
 }
 
 function abrirCartoes() {

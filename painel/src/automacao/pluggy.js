@@ -1,25 +1,29 @@
-// Leitura do Meu Pluggy na nuvem, porte do financas/pluggy.py.
-// O Meu Pluggy atualiza os bancos uma vez por dia sozinho e não dá pra forçar: aqui só se lê o que já está lá
+// Leitura do Pluggy Passport na nuvem, porte do financas/pluggy.py.
+// O Passport (antigo Meu Pluggy) atualiza os bancos sozinho, e a pessoa pode pedir lá no botão "Atualizar": aqui só se lê o que já está lá
 import { normalizar } from './texto.js';
 
 const API = 'https://api.pluggy.ai';
 const STATUS_RUINS = new Set(['LOGIN_ERROR', 'OUTDATED', 'WAITING_USER_INPUT', 'WAITING_USER_ACTION']);
 
-// marca de cada conexão: muda quando o Meu Pluggy atualiza o banco (ou quando o status da conexão muda)
+// marca de cada conexão: muda quando o Pluggy Passport atualiza o banco (ou quando o status da conexão muda)
 export const marcaItem = item => `${item?.lastUpdatedAt || item?.updatedAt || ''}|${String(item?.status || '').toUpperCase()}`;
 
 // a checagem barata: uma chamada por conexão. Diz quais mudaram desde a última leitura completa
 export async function conexoesMudaram(cli, conf, marcas = {}) {
   const nomes = conf.nomes || {}, atuais = {};
+  let atualizando = false;
   for (const itemId of conf.itens) {
     const item = await cli.item(itemId);
     const st = String(item.status || '').toUpperCase();
-    if (STATUS_RUINS.has(st)) throw new PluggyReconectar(`a conexão do ${nomes[itemId] || itemId.slice(0, 8)} no Meu Pluggy está com status ${st}; reconecte em meu.pluggy.ai`);
-    atuais[itemId] = marcaItem(item);
+    if (STATUS_RUINS.has(st)) throw new PluggyReconectar(`a conexão do ${nomes[itemId] || itemId.slice(0, 8)} no Pluggy Passport está com status ${st}; reconecte em passport.pluggy.ai (ou em dashboard.pluggy.ai, se conectou por lá)`, itemId);
+    // no meio de uma atualização o saldo ainda é o velho: só conta como mudança quando terminar
+    const nova = marcaItem(item), antes = marcas[itemId];
+    if (st === 'UPDATING') atualizando = true;
+    atuais[itemId] = st === 'UPDATING' && antes?.split('|')[0] === nova.split('|')[0] ? antes : nova;
   }
-  return { atuais, mudou: conf.itens.some(id => atuais[id] !== marcas[id]) };
+  return { atuais, atualizando, mudou: conf.itens.some(id => atuais[id] !== marcas[id]) };
 }
-// código do banco (COMPE) e pedaços de nome que aparecem nas contas; o Meu Pluggy chega com o conector "MeuPluggy" pra todos
+// código do banco (COMPE) e pedaços de nome que aparecem nas contas; o Pluggy Passport chega com o conector "MeuPluggy" pra todos
 const BANCOS = { 323: 'Mercado Pago', 542: 'InfinitePay', 237: 'Bradesco', 318: 'Banco BMG', 260: 'Nubank', 77: 'Inter', 341: 'Itaú', 33: 'Santander', 104: 'Caixa',
   336: 'C6 Bank', 380: 'PicPay', 290: 'PagBank', 212: 'Banco Original', 208: 'BTG Pactual', 102: 'XP', 655: 'Neon', 536: 'Neon', 748: 'Sicredi', 756: 'Sicoob',
   41: 'Banrisul', 422: 'Safra', 623: 'Banco Pan', 121: 'Agibank', 403: 'Cora', 197: 'Stone', 280: 'Will Bank', 461: 'Asaas', 85: 'Ailos', 136: 'Unicred', 133: 'Cresol', 70: 'BRB', 4: 'Banco do Nordeste' };
@@ -28,10 +32,21 @@ const NOMES = [['MERCADO PAGO', 'Mercado Pago'], ['MERCADOPAGO', 'Mercado Pago']
   ['CAIXA', 'Caixa'], ['BANCO DO BRASIL', 'Banco do Brasil'], ['OUROCARD', 'Banco do Brasil'], ['C6', 'C6 Bank'], ['PICPAY', 'PicPay'], ['PAGBANK', 'PagBank'], ['PAGSEGURO', 'PagBank'],
   ['ORIGINAL', 'Banco Original'], ['BTG', 'BTG Pactual'], ['XP', 'XP'], ['ITAUCARD', 'Itaú'], ['NEON', 'Neon'], ['SICREDI', 'Sicredi'], ['SICOOB', 'Sicoob'], ['BANRISUL', 'Banrisul'], ['SAFRA', 'Safra'],
   ['BANCO PAN', 'Banco Pan'], ['AGIBANK', 'Agibank'], ['CORA', 'Cora'], ['WILL BANK', 'Will Bank'], ['NEXT', 'Next'], ['99PAY', '99Pay'], ['RECARGAPAY', 'RecargaPay'], ['IFOOD', 'iFood Pago']];
-const GENERICO = /^(meu ?pluggy|pluggy)$/i;
+const GENERICO = /^(meu ?pluggy|pluggy( ?passport)?)$/i;
 
 export class PluggyErro extends Error {}
-export class PluggyReconectar extends PluggyErro {}
+export class PluggyReconectar extends PluggyErro {
+  constructor(texto, item) { super(texto); this.item = item; }
+}
+
+// o que os Ajustes mostram embaixo de cada banco: pedindo reconexão, parado há mais de 2 dias ou com a autorização no fim
+// com a leitura falhando não dá pra saber se o banco parou
+export function situacaoDoBanco(id, { ultima, marcas = {}, vence = {} }, agora = new Date()) {
+  if (ultima?.status === 'reconectar' && ultima.item === id) return { tipo: 'reconectar' };
+  const lido = String(marcas[id] || '').split('|')[0];
+  if (ultima?.status === 'ok' && lido && agora - new Date(lido) > 48 * 3600000) return { tipo: 'parado', desde: lido };
+  return vence[id] >= agora.toISOString().slice(0, 10) ? { tipo: 'vence', ate: vence[id] } : null;
+}
 
 export function cliente(clientId, clientSecret, buscar = fetch, api = API) {
   let chave = null;
@@ -153,41 +168,47 @@ export function cartaoParaTransacao(t, inst) {
   return tx;
 }
 
-function consentimento(item) {
+// quando a autorização vence. O Passport não diz, mas ela vale um ano a partir da conexão
+export function consentimento(item) {
   for (const k of ['consentExpiresAt', 'consentExpirationDate', 'expiresAt']) {
     const v = item[k] || (item.consent || {})[k];
     if (v) return String(v).slice(0, 10);
   }
-  return null;
+  return item.createdAt ? `${Number(String(item.createdAt).slice(0, 4)) + 1}${String(item.createdAt).slice(4, 10)}` : null;
 }
 
 // lê todos os itens. Banco com status ruim derruba tudo (pra não lançar pela metade) e pede reconexão
 // extras (investimentos e faturas) não precisam vir a cada leitura: o plano grátis da Cloudflare deixa só 50 chamadas por execução
 export async function ler(cli, conf, hoje, dias, cartoes = {}, { extras = true } = {}) {
   const desde = new Date(new Date(`${hoje}T00:00:00Z`).getTime() - dias * 86400000).toISOString().slice(0, 10);
-  const nomes = conf.nomes || {}, txs = [], detalhe = {}, avisos = [], info = {}, contasCartao = [], itens = new Map(), brutos = [];
+  const nomes = conf.nomes || {}, txs = [], detalhe = {}, avisos = [], info = {}, lidoEm = {}, vencendo = [], cofrinhos = {}, contasCartao = [], itens = new Map(), brutos = [];
   for (const itemId of conf.itens) {
     const item = await cli.item(itemId);
     itens.set(itemId, item);
     const st = String(item.status || '').toUpperCase();
-    if (STATUS_RUINS.has(st)) throw new PluggyReconectar(`a conexão do ${nomes[itemId] || itemId.slice(0, 8)} no Meu Pluggy está com status ${st}; reconecte em meu.pluggy.ai`);
+    if (STATUS_RUINS.has(st)) throw new PluggyReconectar(`a conexão do ${nomes[itemId] || itemId.slice(0, 8)} no Pluggy Passport está com status ${st}; reconecte em passport.pluggy.ai (ou em dashboard.pluggy.ai, se conectou por lá)`, itemId);
     const todas = await cli.contas(itemId);
     const contas = todas.filter(c => String(c.type || 'BANK').toUpperCase() === 'BANK');
+    const atualizado = item.lastUpdatedAt || item.updatedAt || null;
     contasCartao.push(...todas.filter(c => String(c.type || '').toUpperCase() === 'CREDIT').map(c => [item, c]));
     // conexão só de cartão de crédito é normal; erro é não vir conta nenhuma
-    if (!todas.length) throw new PluggyErro(`a conexão ${nomes[itemId] || itemId.slice(0, 8)} não trouxe nenhuma conta. Confira se ela terminou de conectar no Meu Pluggy`);
+    if (!todas.length) throw new PluggyErro(`a conexão ${nomes[itemId] || itemId.slice(0, 8)} não trouxe nenhuma conta. Confira se ela terminou de conectar no Pluggy Passport`);
     for (const conta of contas) {
       const inst = instituicao(conta, item, nomes);
       const brutas = await cli.transacoes(conta.id, desde, hoje);
       const postadas = brutas.filter(t => String(t.status || 'POSTED').toUpperCase() === 'POSTED').map(t => { brutos.push({ id: `plg:${t.id}`, inst, t, cartao: false }); return paraTransacao(t, inst); });
       txs.push(...postadas);
-      if (conta.balance != null) detalhe[inst] = Math.round(((detalhe[inst] || 0) + Number(conta.balance)) * 100) / 100;
-      info[inst] = { item: itemId, atualizado: item.lastUpdatedAt || item.updatedAt || null, transacoes: postadas.length };
+      if (conta.balance != null) {
+        detalhe[inst] = Math.round(((detalhe[inst] || 0) + Number(conta.balance)) * 100) / 100;
+        // banco com mais de uma conexão: vale a hora da mais antiga
+        if (atualizado && (!lidoEm[inst] || new Date(atualizado) < new Date(lidoEm[inst]))) lidoEm[inst] = atualizado;
+      }
+      const cof = paraCofrinhos(conta, inst);
+      if (cof) (cofrinhos[inst] ||= []).push(...cof);
+      info[inst] = { item: itemId, atualizado, transacoes: postadas.length };
     }
-    const exp = consentimento(item);
-    if (exp && (new Date(exp) - new Date(hoje)) / 86400000 <= 15) avisos.push(`A autorização do ${nomes[itemId] || 'banco'} no Meu Pluggy vence em ${exp.slice(8, 10)}/${exp.slice(5, 7)}. Renove em meu.pluggy.ai`);
-    const atualizado = item.lastUpdatedAt || item.updatedAt;
-    if (atualizado && Date.now() - new Date(atualizado).getTime() > 48 * 3600000) avisos.push(`O ${nomes[itemId] || 'banco'} não atualiza no Meu Pluggy há mais de 2 dias`);
+    const exp = consentimento(item), faltam = exp ? (new Date(exp) - new Date(hoje)) / 86400000 : 99;
+    if (faltam >= 0 && faltam <= 15) vencendo.push({ item: itemId, ate: exp, banco: nomes[itemId] || instituicao(todas[0], item, nomes) });
   }
   // compras no cartão viram lançamento: todos os cartões (a não ser que a config diga só alguns ou desligue),
   // inclusive as pendentes. O id é montado pela compra (cartão, dia, valor, descrição, parcela): quando o banco
@@ -260,7 +281,7 @@ export async function ler(cli, conf, hoje, dias, cartoes = {}, { extras = true }
       }
     } catch (e) { avisos.push(`Não consegui ler as compras do cartão ${c.name || ''} (${String(e.message).slice(0, 80)})`); }
   }
-  return { txs, total, detalhe, avisos, info, investimentos, cartoes: cartoesInfo, cartaoTx, faturas, brutos, marcas: Object.fromEntries([...itens].map(([id, it]) => [id, marcaItem(it)])) };
+  return { txs, total, detalhe, lidoEm, vencendo, avisos, info, cofrinhos, investimentos, cartoes: cartoesInfo, cartaoTx, faturas, brutos, marcas: Object.fromEntries([...itens].map(([id, it]) => [id, marcaItem(it)])) };
 }
 
 const num = v => (v == null || v === '' || isNaN(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
@@ -271,6 +292,22 @@ export function paraInvestimento(iv, inst, movs = []) {
     saldo: num(iv.balance ?? iv.amount), investido: num(iv.amountOriginal != null ? iv.amountOriginal : iv.amountProfit != null ? Number(iv.balance) - Number(iv.amountProfit) : null),
     taxa: num(iv.rate ?? iv.fixedAnnualRate), indexador: iv.rateType || null, vencimento: iv.dueDate ? String(iv.dueDate).slice(0, 10) : null, movs,
   };
+}
+
+// cofrinhos que vêm dentro da conta: nome, valor e % do CDI. O saldo da conta não inclui esse dinheiro
+export function paraCofrinhos(conta, inst) {
+  const lista = conta.bankData?.reservedBalances;
+  if (!Array.isArray(lista)) return null;
+  return lista.map((r, i) => {
+    const partes = (r.availableAmounts || []).filter(a => (a.currencyCode || 'BRL') === 'BRL');
+    const rem = partes.find(a => a.remuneration)?.remuneration || {};
+    const pos = Number(rem.postFixedIndexerPercentage) || 0, pre = Number(rem.preFixedRate) || 0;
+    return {
+      ext_id: `cof:${conta.id}:${i}`, instituicao: inst, nome: String(r.name || '').trim().slice(0, 80) || (pos || pre ? 'Cofrinho' : 'Dinheiro reservado'),
+      // a taxa vem em fração: 1.1 é 110% do CDI
+      saldo: num(partes.reduce((t, a) => t + (Number(a.amount) || 0), 0)), taxa: num((pos || pre) * 100) || null, indexador: pos ? rem.indexer || 'CDI' : null,
+    };
+  });
 }
 
 export function paraCartao(c, inst) {

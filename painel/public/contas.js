@@ -64,7 +64,8 @@ export function instalarFetch() {
     }
     if (!u.startsWith('/api/') || u.startsWith('/api/casal') || u.startsWith('/api/cdi')) return original(url, init).then(avisarSeOffline);
     if (metodo !== 'GET' && !navigator.onLine) return Promise.reject(new Error('sem internet: dá pra ver tudo, mas mudar só quando a conexão voltar'));
-    if (soLeitura() && metodo !== 'GET') return Promise.reject(new Error('na visão do casal só dá pra ver; troque pra uma das contas pra mudar algo'));
+    // a conversa do chat é de quem está logado, em qualquer visão
+    if (soLeitura() && metodo !== 'GET' && !u.startsWith('/api/chat/conversas')) return Promise.reject(new Error('na visão do casal só dá pra ver; troque pra uma das contas pra mudar algo'));
     const h = new Headers(init.headers || {});
     if (!h.has('x-conta') && conta.visao === 'parceiro' && conta.info?.parceiro) h.set('x-conta', conta.info.parceiro.dono);
     return original(url, { ...init, headers: h }).catch(e => sessaoVencida(original, e)).then(avisarSeOffline).then(r => {
@@ -117,6 +118,8 @@ export async function carregarContas(base) {
   }
   conta.info = primeiro.contas;
   if (!conta.info?.parceiro && conta.visao !== 'eu') { conta.visao = 'eu'; guardarVisao(); }
+  // abrindo já na conta da outra pessoa, o primeiro pedido ainda não sabe quem ela é e volta com a própria
+  if (conta.visao === 'parceiro' && primeiro.dono !== conta.info.parceiro.dono) primeiro = await buscar(base, conta.info.parceiro.dono);
   let outra = null;
   if (conta.info?.parceiro) {
     const donoOutra = conta.visao === 'parceiro' ? conta.info.eu.dono : conta.info.parceiro.dono;
@@ -129,6 +132,8 @@ export async function carregarContas(base) {
   P.simulacoes = api.simulacoes || [];
   P.bancos = api.bancos || [];
   P.revisar = api.revisar || 0;
+  // a outra pessoa escondeu um lançamento recente: os saldos e cartões dela ficam borrados até a data
+  P.saldosOcultos = api.saldosOcultos ? { quem: nomeParceiro(), ...api.saldosOcultos } : null;
   P.porDono = {};
   for (const a of [primeiro, outra].filter(Boolean)) {
     const Q = a === api ? P : C.preparar(a);
@@ -155,6 +160,7 @@ function mesclar(a, b) {
   }
   return {
     ...a, dono: 'casal', anos,
+    saldosOcultos: b.saldosOcultos ? { ...b.saldosOcultos, quem: nomeB } : null,
     ajuste: [...(a.ajuste || []), ...(b.ajuste || [])],
     config: {
       ...a.config, fgts: num('fgts'), saldo_inv_anterior: num('saldo_inv_anterior'),

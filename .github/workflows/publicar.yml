@@ -1,6 +1,7 @@
 name: publicar painel
 
-# publica o app na Cloudflare sempre que o código do painel muda, sem depender do PC
+# publica o app na Cloudflare quando o código do painel muda no main, sem depender do PC.
+# O main só recebe código por PR, com os testes passando (testes.yml)
 on:
   push:
     branches: [main]
@@ -10,7 +11,12 @@ on:
 concurrency: publicar
 
 jobs:
+  testes:
+    uses: ./.github/workflows/testes.yml
+
   publicar:
+    needs: testes
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -23,20 +29,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test
-      # antes de publicar: todas as rotas da API num servidor de teste, com duas contas de mentira (uns 40 s).
-      # As telas têm um teste à parte (testar-telas.yml), que roda quando pedido e toda segunda
-      - name: testes da API
-        env:
-          CLOUDFLARE_API_TOKEN: ""
-        run: |
-          printf 'DEV_EMAIL=teste@exemplo.com\nCHAVE_CRIPTO=%s\n' "$(openssl rand -base64 32)" > .dev.vars
-          # a mesma configuração de produção, sem a conta da Cloudflare e sem a IA (que só existe lá)
-          grep -v '^account_id' wrangler.toml | sed '/^\[ai\]/,/^binding = "AI"/d' > wrangler.e2e.toml
-          npx --yes wrangler@4 d1 migrations apply DB --local -c wrangler.e2e.toml > /dev/null
-          (npx --yes wrangler@4 dev -c wrangler.e2e.toml --ip 127.0.0.1 --port 8787 > /tmp/dev.log 2>&1 &)
-          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
-          node e2e/api.mjs || { tail -60 /tmp/dev.log; exit 1; }
       - name: sem o token, para aqui
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning::falta o secret CLOUDFLARE_API_TOKEN; o painel não foi publicado"
@@ -55,7 +47,7 @@ jobs:
         run: |
           npx --yes wrangler@4 pages project list | grep -q 'financas-pessoais-app' || npx --yes wrangler@4 pages project create financas-pessoais-app --production-branch main
           npx --yes wrangler@4 pages deploy --project-name financas-pessoais-app --branch main --commit-dirty=true
-      # chave que criptografa as chaves do Meu Pluggy de cada pessoa: criada uma vez só, aqui dentro, e ninguém vê o valor
+      # chave que criptografa as chaves do Pluggy Passport de cada pessoa: criada uma vez só, aqui dentro, e ninguém vê o valor
       - name: chave de criptografia
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: |

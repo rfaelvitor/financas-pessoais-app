@@ -288,7 +288,7 @@ function desenharTopo(put) {
   if (pag) put('diasFim', dias === 0 ? 'hoje é dia de salário' : `${dias} ${dias === 1 ? 'dia' : 'dias'} pro próximo salário`);
   else put('diasFim', dias === 0 ? 'último dia do mês' : `${dias} ${dias === 1 ? 'dia' : 'dias'} pro fim do mês`);
   put('fdsFim', fds ? `${fds} ${fds === 1 ? 'fim de semana' : 'fins de semana'}${pag ? ' até o salário' : ''}` : 'sem fim de semana até lá');
-  put('atualizadoEm', textoAtualizacao());
+  put('atualizadoEm', temPassport() ? 'Atualizar saldo' : 'Atualizar');
 }
 
 // saudação com cara de gente: o dia, a hora e o que está acontecendo
@@ -345,18 +345,8 @@ function desenharRevisar() {
   $('#np-revisar').textContent = `${n} pra revisar`;
 }
 
-function textoAtualizacao() {
-  const P = ctx.P();
-  const lido = k => { try { return JSON.parse(P.config[k] || 'null')?.quando; } catch { return null; } };
-  // o PC grava hora local sem fuso; a nuvem grava em UTC: vira Date antes de comparar
-  const datas = [lido('ultima_execucao'), lido('ultima_execucao_nuvem'), P.config.sincronizado_em].filter(Boolean).map(x => new Date(x)).filter(x => !isNaN(x));
-  if (!datas.length) return 'Atualizar';
-  const d = new Date(Math.max(...datas)), hoje = new Date();
-  const ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
-  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const dia = d.toDateString() === hoje.toDateString() ? 'hoje' : d.toDateString() === ontem.toDateString() ? 'ontem' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  return `Atualizado ${dia} às ${hm}`;
-}
+// os bancos vêm do Pluggy Passport: o botão do topo leva pra lá
+export const temPassport = () => conta.visao === 'eu' && (ctx.P().bancos || []).some(x => x.lido_em);
 
 // ---------- contas: saldo por banco da última leitura e o mesmo dia do mês anterior ----------
 const BANCO_DOMINIO = { 'mercado pago': 'mercadopago.com.br', infinitepay: 'infinitepay.io', nubank: 'nubank.com.br', inter: 'bancointer.com.br', itau: 'itau.com.br', 'itaú': 'itau.com.br',
@@ -366,9 +356,16 @@ export function logoBanco(nome) {
   const k = Object.keys(BANCO_DOMINIO).find(b => n.includes(b));
   return k ? `https://icons.duckduckgo.com/ip3/${BANCO_DOMINIO[k]}.ico` : null;
 }
+const horaLida = iso => {
+  const d = new Date(iso), ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
+  const dia = d.toDateString() === new Date().toDateString() ? '' : d.toDateString() === ontem.toDateString() ? 'ontem ' : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} `;
+  return `lido ${dia}às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')}`;
+};
 function desenharBancos(totalContas, put) {
   const P = ctx.P(), lista = P.bancos || [];
   const el = $('#n-bancos');
+  const so = P.saldosOcultos, nota = so ? `<li class="bancos-nota">${icone('lock', 13)} Saldos e cartões de ${esc(so.quem)} borrados até ${so.ate.split('-').reverse().slice(0, 2).join('/')}</li>` : '';
+  if (so && !lista.length) { put('contasMesAnt', ''); el.innerHTML = nota; return; }
   if (!lista.length) {
     put('contasMesAnt', '');
     el.innerHTML = '<li class="bancos-vazio">O saldo de cada banco aparece aqui depois da próxima leitura da automação.</li>';
@@ -382,6 +379,7 @@ function desenharBancos(totalContas, put) {
   const alvoIso = `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-${String(alvo.getDate()).padStart(2, '0')}`;
   const diaAnt = dias.filter(x => x <= alvoIso).at(-1);
   const deDia = dia => { const mp = new Map(); for (const x of lista) if (x.dia === dia) mp.set(x.banco, (mp.get(x.banco) || 0) + x.valor); return mp; };
+  const lidos = new Map(lista.filter(x => x.dia === ult && x.lido_em).map(x => [x.banco, x.lido_em]));
   const agora = deDia(ult), antes = diaAnt ? deDia(diaAnt) : null;
   const totAntes = antes ? [...antes.values()].reduce((t, v) => t + v, 0) : null;
   const totAgora = [...agora.values()].reduce((t, v) => t + v, 0);
@@ -398,8 +396,9 @@ function desenharBancos(totalContas, put) {
   el.innerHTML = itens.map(([b, v]) => {
     const logo = logoBanco(b);
     return `<li><span class="banco-logo">${logo ? `<img src="${logo}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b>${esc(b.slice(0, 1))}</b></span>
-      <span class="banco-nome">${esc(b)}</span><b class="banco-valor">${m(v)}</b>${var2(v, antes?.get(b))}</li>`;
+      <span class="banco-nome">${esc(b)}${lidos.has(b) ? `<small class="banco-hora">${horaLida(lidos.get(b))}</small>` : ''}</span><b class="banco-valor">${m(v)}</b>${var2(v, antes?.get(b))}</li>`;
   }).join('') || '<li class="bancos-vazio">Nenhuma conta com saldo.</li>';
+  if (so) { put('contasMesAnt', ''); el.insertAdjacentHTML('beforeend', nota); return; }
   const fora = Math.abs(totAgora - totalContas) > 1 && !oculto();
   if (fora) el.insertAdjacentHTML('beforeend', `<li class="bancos-nota">Bancos somam ${C.moeda(totAgora)} na leitura de ${dataBr(ult)}.</li>`);
 }
@@ -417,7 +416,7 @@ function desenharPrevisao(saldoHoje) {
   const ymProx = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, '0')}`;
   const quando = x => (x.status === 'lancado' ? 'lançada, sem cobrança no banco ainda' : x.atrasado ? `<span class="atrasada">atrasada · era dia ${Number(x.previsto.slice(8, 10))}</span>` : x.previsto ? `previsto dia ${Number(x.previsto.slice(8, 10))}` : `dia ${Number(x.dia)} no mês passado`);
   el.hidden = false;
-  el.innerHTML = `<summary><span class="prev-rot">Saldo após as fixas</span><b class="${previsto < 0 ? 'neg' : ''}">${m(previsto)}</b>`
+  el.innerHTML = `<summary><span class="prev-rot">Saldo após as fixas</span><b class="${previsto < 0 ? 'neg' : ''}">${ctx.P().saldosOcultos ? valorBorrado() : m(previsto)}</b>`
     + `<small>${faltam.length ? `${faltam.length === 1 ? 'falta 1 conta fixa' : `faltam ${faltam.length} contas fixas`} no mês · ${m(total)}` : 'as contas fixas do mês já saíram'}</small></summary>`
     + (faltam.length ? `<ul>${faltam.map(x => (x.oculto || alheio(x.quem)) ? `<li class="censurado"><span>${borrao(x.nome)}</span><small>${quando(x)}</small><b>${valorBorrado()}</b></li>` : `<li${x.atrasado ? ' class="atrasada"' : ''}><span>${esc(x.nome)}</span><small>${quando(x)}</small><b>${m(x.valor)}</b>${x.previsto && (!x.quem || x.quem === nomeEu()) ? `<button type="button" class="ic-btn peq prev-pular" data-fx-pular="${esc(x.nome)}" title="Não vai ter neste mês" aria-label="Não vai ter neste mês">${icone('x', 14)}</button>` : ''}</li>`).join('')}</ul>` : '')
     + `<p class="prev-nota">O saldo de hoje menos as contas fixas que ainda não saíram do banco neste mês. Entradas que ainda vão cair não entram na conta.</p>`
@@ -464,9 +463,11 @@ export function desenharPainelNovo() {
 
   // patrimônio: filtro nenhum mexe; só o cashback segue o período
   desenharTopo(put);
-  put('saldoTotal', m(s.total));
-  put('contas', m(s.contas)); desenharBancos(s.contas, put); desenharPrevisao(s.contas); put('investimento', m(s.investimento)); put('fgts', m(s.fgts)); put('cashback', m(r.cashback || 0));
-  put('comFgts', `Com FGTS <b>${m(s.total + s.fgts)}</b>`, true);
+  // saldos da outra pessoa borrados (ela escondeu um lançamento recente): o total também, senão a subtração entrega
+  const so = P.saldosOcultos, mS = v => (so ? valorBorrado() : m(v));
+  put('saldoTotal', mS(s.total), true);
+  put('contas', mS(s.contas), true); desenharBancos(s.contas, put); desenharPrevisao(s.contas); put('investimento', m(s.investimento)); put('fgts', m(s.fgts)); put('cashback', m(r.cashback || 0));
+  put('comFgts', `Com FGTS <b>${mS(s.total + s.fgts)}</b>`, true);
   // sem FGTS cadastrado, o FGTS some do painel
   for (const el of $$('[data-n="fgts"]', tela)) { const li = el.closest('li'); if (li) { li.hidden = !s.fgts; li.nextElementSibling?.classList.toggle('li-largo', !s.fgts); } }
   for (const el of $$('[data-n="comFgts"]', tela)) el.hidden = !s.fgts;
@@ -476,7 +477,7 @@ export function desenharPainelNovo() {
   put('aporteAno', `${apAno >= 0 ? 'Aplicou' : 'Resgatou'} <b>${m(Math.abs(apAno))}</b> líquido em ${P.ano}`, true);
   put('investRende', cdiInfo.cdi ? `Rende uns <b>${m(s.investimento * taxaMes(cdiInfo.cdi))}</b> por mês a ${formatarCampo(pctCdi())}% do CDI` : '', true);
   // com a carteira da Pluggy: uma linha por instituição e o quanto já rendeu de verdade
-  desenharInvestido(put, C.saldos({ ...P, investimentos: [] }).investimento);
+  desenharInvestido(put, s.pelosLanc);
   desenharCartoes();
   const objs = P.objetivos.filter(o => !o.concluido_em);
   const obj = objs.find(o => o.fonte === 'investido') || objs[0];
@@ -689,13 +690,11 @@ function desenharFluxo(series, sel) {
 // saldo investido no fim de cada mês: o saldo de antes do ano mais aplicações menos resgates (a mesma conta do card Investido)
 function saldoInvestidoMes(V) {
   const P = ctx.P();
-  const anterior = Number(P.config.saldo_inv_anterior) || 0;
-  const liquido = rs => rs.reduce((t, r) => t + (r.categoria === 'Investimento' ? r.valor : r.categoria === 'Resgate' ? -r.valor : 0), 0);
-  // ano anterior: volta do começo do ano atual tirando o que entrou no ano anterior
-  let inicio = anterior;
-  if (V.ano !== P.ano) inicio = anterior - liquido(P.linhas[V.ano] || []);
+  const liquido = rs => rs.reduce((t, r) => t + (r.forma === 'Dinheiro' ? 0 : r.categoria === 'Investimento' ? r.valor : r.categoria === 'Resgate' ? -r.valor : 0), 0);
+  // volta do valor de hoje tirando o que entrou desde o começo do ano mostrado
+  const depois = Object.keys(P.linhas).filter(a => Number(a) >= V.ano).flatMap(a => P.linhas[a]);
   const out = [];
-  let acum = inicio;
+  let acum = C.saldos(P).pelosLanc - liquido(depois);
   const ult = V.ano === P.ano ? Number(P.cal.fim.slice(5, 7)) : 12;
   for (let mes = 1; mes <= ult; mes++) {
     acum += liquido((V.atual || []).filter(r => r.data && Number(r.data.slice(5, 7)) === mes));

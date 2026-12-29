@@ -122,6 +122,49 @@ test('saldos e aportes ignoram filtros', () => {
   assert.equal(a.media, 185);                        // divide pelo mês do último lançamento (fev = 2)
 });
 
+test('na virada do ano o saldo e o investido continuam de onde estavam', () => {
+  const dez = C.saldos(C.preparar(api, '2026-12-31'));
+  assert.deepEqual(C.saldos(C.preparar(api, '2027-01-01')), dez);
+  // o primeiro lançamento de 2027 só soma o dele
+  const com = C.preparar({ ...api, anos: { ...api.anos, 2027: [['2027-01-02', 'Investimento', 'INVESTIMENTO', 'Pix', 'cofrinho', 200, 0], ['2027-01-03', 'Lazer', 'SAÍDA', 'Pix', 'cinema', 30, 0]] } }, '2027-01-03');
+  assert.equal(com.ano, 2027);
+  assert.deepEqual([C.saldos(com).contas, C.saldos(com).investimento], [dez.contas - 230, dez.investimento + 200]);
+});
+
+test('o rendimento do cofrinho estimado entra uma vez só, no total e na linha do banco', () => {
+  const R = C.preparar({ ...api, rendFora: [{ instituicao: 'Mercado Pago', valor: 7, total: 9 }] });
+  const s = C.saldos(R), cart = C.carteira(R, s.pelosLanc);
+  assert.equal(s.investimento, 5380 + 7);
+  assert.deepEqual([cart.total, cart.lista[0].valor], [s.investimento, s.investimento]);
+});
+
+test('cofrinho lido do banco vale pelo estimado, sem dobrar com o que foi informado à mão', () => {
+  const cof = (nome, saldo) => ({ ext_id: `cof:${nome}`, instituicao: 'Mercado Pago', nome, subtipo: 'Cofrinho', saldo, investido: null, taxa: 110, indexador: 'CDI', movs: [] });
+  const conta = (investimentos, rendFora = [{ instituicao: 'Mercado Pago', valor: 7, total: 9, coberto: 1 }]) => {
+    const Q = C.preparar({ ...api, investimentos, rendFora }), s = C.saldos(Q);
+    return { s, cart: C.carteira(Q, s.pelosLanc) };
+  };
+  // informado e lançado: 5380. O banco diz 5400: vale o do banco, e o rendimento já está nele
+  const { s, cart } = conta([cof('Viagem', 5000), cof('Casa', 400)]);
+  assert.equal(s.investimento, 5400);
+  assert.equal(s.contas, C.saldos(P).contas);
+  assert.deepEqual([cart.lista.length, cart.lista[0].ativos.length, cart.lista[0].rendLido, cart.ganho], [1, 2, 9, 9]);
+  // o que foi informado e o banco não mostra continua, à parte, sem perder o rendimento
+  const sobra = conta([cof('Viagem', 1000)]);
+  assert.equal(sobra.s.investimento, 5387);
+  assert.deepEqual(sobra.cart.lista.map(g => [g.instituicao, g.valor, g.ativos[0].movs.length]), [['Mercado Pago', 1000, 0], ['Outros investimentos', 4387, 0]]);
+  // nem quando ele já passou do que sobra, e diferença de poucos reais não vira outro investimento
+  const rendeu = v => [{ instituicao: 'Mercado Pago', valor: v, total: v, coberto: 1 }];
+  assert.equal(conta([cof('Viagem', 5300 + 200)], rendeu(200)).s.investimento, 5380 + 200);
+  assert.equal(conta([cof('Viagem', 5377 + 200)], rendeu(200)).s.investimento, 5377 + 200);
+  // no casal, o cofrinho de um não desconta do que o outro informou
+  const um = C.preparar({ ...api, config: {}, investimentos: [cof('Viagem', 9000)] });
+  const casal = { ...C.preparar({ ...api, anos: { 2026: [...api.anos[2026], ...api.anos[2026]] }, investimentos: um.investimentos }), dono: 'casal', porDono: { um, outro: P } };
+  assert.equal(C.saldos(casal).investimento, 9000 + 5380);
+  // e o rendimento vem com o nome da pessoa e também não soma
+  assert.equal(conta([cof('Viagem', 5400)], [{ instituicao: 'Mercado Pago · Ana', valor: 7, total: 9, coberto: 1 }]).s.investimento, 5400);
+});
+
 test('página 2 compara com o ano anterior', () => {
   const r = C.pagina2(P);
   assert.equal(r.total, 300 + 370);
